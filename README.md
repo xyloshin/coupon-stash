@@ -2,7 +2,7 @@
 
 Save the discount codes that worked at checkout. The next time you visit a store, open Coupon Stash to see what you saved and copy a code to try again.
 
-**[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/coupon-stash/bfalkhbmikjgklpncfbmeanegfmkjdfk)** · [Privacy and site access](PRIVACY.md) · [Release notes](RELEASE_NOTES.md)
+**[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/coupon-stash/bfalkhbmikjgklpncfbmeanegfmkjdfk)** · [Privacy and site access](PRIVACY.md) · [Release notes](RELEASE_NOTES.md) · [MIT license](LICENSE)
 
 ![Coupon Stash showing example codes, their last successful use and a copy button](docs/coupon-stash.png)
 
