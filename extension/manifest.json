@@ -1,0 +1,47 @@
+{
+  "manifest_version": 3,
+  "name": "Coupon Stash",
+  "description": "Automatically save coupon codes that work at checkout. Search by store, see past savings and copy a code to try again.",
+  "version": "0.5.8",
+  "permissions": [
+    "storage"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Coupon Stash",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon-16.png",
+      "32": "icon-32.png",
+      "48": "icon-48.png",
+      "128": "icon-128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*/*",
+        "http://*/*"
+      ],
+      "js": [
+        "rules.js",
+        "cart.js",
+        "shopify.js",
+        "woo.js",
+        "bigcommerce.js",
+        "receipt.js",
+        "capture.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "icons": {
+    "16": "icon-16.png",
+    "32": "icon-32.png",
+    "48": "icon-48.png",
+    "128": "icon-128.png"
+  }
+}

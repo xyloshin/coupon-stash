@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Coupon Stash</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <h1><img src="icon-128.png" width="28" height="28" alt="">Coupon Stash</h1>
+    <button id="edit" aria-pressed="false" aria-controls="list older-list" hidden>Edit</button>
+    <button id="toggle-search" aria-label="Search saved codes" aria-expanded="false" aria-controls="search-box">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>
+    </button>
+  </header>
+  <nav aria-label="Filter codes">
+    <button id="store" aria-pressed="true"><span>This store</span></button>
+    <button id="all" aria-pressed="false">All codes</button>
+  </nav>
+  <div id="search-box" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+    <input id="search" type="search" placeholder="Search stores or codes" aria-label="Search stores or codes" autocomplete="off" spellcheck="false">
+  </div>
+  <main aria-label="Saved discount codes">
+    <section id="problem" role="alert" hidden>
+      <p><strong id="problem-title"></strong><span id="why"></span></p>
+      <button id="retry" aria-label="Retry save">Retry</button>
+    </section>
+    <ul id="list" aria-label="Verified codes"></ul>
+    <section id="empty" hidden>
+      <h2></h2>
+      <p></p>
+      <button id="broaden" hidden>Show matches in All codes</button>
+    </section>
+    <details id="earlier" hidden>
+      <summary></summary>
+      <p>Use a code at checkout to verify it again.</p>
+      <ul id="older-list"></ul>
+    </details>
+  </main>
+  <footer>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="12" rx="1.8"/><path d="M1.5 19.5h21"/></svg>
+    Saved on this device only
+  </footer>
+  <template id="row">
+    <li>
+      <div class="details">
+        <div class="domain"><span></span></div>
+        <div class="headline">
+          <div class="code" dir="auto"></div>
+        </div>
+        <div class="meta">
+          <time class="date"></time>
+          <span class="history"></span>
+        </div>
+        <div class="copy-hint" hidden></div>
+      </div>
+      <button class="copy">Copy</button>
+      <div class="removal">
+        <span class="failed" hidden>Didn’t work last time</span>
+        <button class="keep" hidden>Keep</button>
+        <span class="prompt" hidden></span>
+        <button class="cancel" hidden>Cancel</button>
+        <button class="forget" hidden>Remove</button>
+        <div class="remove-error" hidden>Couldn’t remove. Try again.</div>
+      </div>
+    </li>
+  </template>
+  <div id="announce" class="sr" role="status"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

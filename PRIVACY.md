@@ -1,0 +1,29 @@
+# Coupon Stash privacy and site access
+
+XYLO LABS PTE. LTD. · Version 0.5.8 · 19 December 2026
+
+Coupon Stash operates locally. It has no developer server, analytics SDK, sync service or advertising integration. XYLO LABS PTE. LTD. does not receive your codes or cart contents. We do not sell your information, share it with advertisers or use it for profiling. The extension processes this data only to verify, save, display and manage discounts in your browser.
+
+## What the extension reads
+
+Coupon Stash uses the storage permission. Content scripts can run on HTTP and HTTPS pages, including frames, to find coupon fields, checkout messages, totals and supported cart summaries. Cross-origin frames cannot start an attempt. Access can be limited in the browser’s extension settings. This may prevent detection.
+
+On each eligible page load, even if you haven’t entered a code, the extension reads the referring URL when available. It passes only the origin (scheme, hostname and port) to its local background worker to match a checkout redirect to a pending attempt. It keeps no list of referring pages. When you open the popup, the extension asks the active tab for its hostname to show codes for the current store.
+
+Focusing or editing a recognized field can start a cart read. The extension can check the browser’s resource timing entries for successful cart requests on that store and briefly observe new requests while you type. It uses matching endpoint paths to locate cart data. It does not send a list of visited URLs to a developer service or intercept checkout submissions. Checks after Apply can fetch the store’s cart, checkout evidence or published promotion terms, using your browser’s existing store session. Some direct checkout handoffs can read the original store’s cart subject to browser origin rules. For a matching form handled by the store’s JavaScript, one of the limited cart reads can occur during submission. Its result stays in memory for a possible redirect. Merchants receive normal web requests. The extension does not place orders or submit codes on your behalf.
+
+When you retry a previously verified code on a supported BigCommerce cart, a named rejection can trigger a read of a single linked promotion terms page on the same HTTPS origin. Coupon Stash also checks coupon details published in the page. It does not append your code to a URL, read image calendars, access a merchant administration API or ask an external service to interpret the rejection. These checks run during a shopper's attempt.
+
+## What is kept
+
+- Local browser storage holds saved codes, store hostnames, timestamps, confirmation details, repeat counts and savings when available. Older records without a verified allocation stay under Earlier saves. No full checkout page, payment information or full browsing history is kept as a coupon record.
+- If a supported checkout rejects a previously verified code without confirming expiry, Coupon Stash may save a local warning for that entry. It links the retry time and attempt identifier to the saved version. It does not store the checkout’s error message.
+- For Shopify and WooCommerce, the browser can compare a temporary cart fingerprint made from available currency, product identifiers, quantities and the identifier portion of a Shopify cart token. Coupon Stash does not save the underlying product list or raw cart token.
+- Session storage holds temporary attempt data such as the submitted value, origin, cart summary and tab context. Mixed discount and gift-card fields can contain sensitive values. Attempts are eligible for two minutes. Session data can remain until cleanup, tab closure or browser restart. Failed local writes may queue until retried or the session ends.
+- Copy writes the selected code to your clipboard when you request it.
+
+## Your controls
+
+Keep dismisses the warning without changing the saved discount. A later verified success clears it automatically. Remove asks you to confirm before deleting the entry. A failed retry alone never deletes a saved code.
+
+Saved data stays in this browser profile until an expiry is confirmed, you remove it, or extension data is cleared. Removing an entry also cancels any displayed pending update and in-flight attempts for that code at the same store. Removing the extension deletes its local collection. If storage is full, use the popup’s removal and retry controls. Treat anyone with access to this browser profile as able to read saved codes.

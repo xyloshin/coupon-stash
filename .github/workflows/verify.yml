@@ -1,0 +1,26 @@
+name: Verify Coupon Stash
+"on":
+  pull_request:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check release verifier and JavaScript syntax
+        run: |
+          python3 -B qa/test_verify_release.py
+          for file in extension/*.js; do node --check "$file"; done
+      - name: Rebuild and verify the pinned release
+        if: github.event_name != 'pull_request'
+        run: |
+          python3 -B qa/build.py
+          python3 -B qa/verify_release.py dist/Coupon-Stash-0.5.8.zip
