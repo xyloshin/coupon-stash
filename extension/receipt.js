@@ -5,7 +5,6 @@ function receiptCartURL() {
   try { if (window.top.location.origin === location.origin) page = window.top; }
   catch { return null; }
   const url = page.location;
-  const publicHTTP = url.protocol === 'http:' && !['localhost','127.0.0.1','[::1]'].includes(url.hostname);
   if (url.search) return null;
   if (bigCommerceCartPage(page)) return url.origin + bigCommerceCartsPath;
   if (!/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:cart|basket|bag)\/?$/i.test(url.pathname)) return null;
@@ -15,11 +14,6 @@ function receiptCartURL() {
   // receipt on a fresh GET. The merchant response is still required twice.
   if (summaries.length > 1 || (!summaries.length && !Array.from(page.document.querySelectorAll(
       '#total,[data-testid="order-total"]')).some(el => el.getClientRects().length))) return null;
-  if (publicHTTP) {
-    const canonical = page.document.querySelectorAll('link[rel~="canonical"][href]');
-    if (canonical.length !== 1 || summaries.length !== 1 || !validReceiptId(summaries[0].dataset.cartId)) return null;
-    return secureReceiptUpgrade(canonical[0].href) ? canonical[0].href : null;
-  }
   return url.origin + url.pathname;
 }
 
@@ -74,27 +68,11 @@ function receiptSummary(table) {
   return {total,codes};
 }
 
-function secureReceiptUpgrade(target) {
-  if (!target || location.protocol !== 'http:' || location.port) return false;
-  const url = new URL(target);
-  return url.protocol === 'https:' && url.hostname === location.hostname && !url.port &&
-    !url.username && !url.password && !url.search && !url.hash && url.pathname === location.pathname;
-}
-
 function validReceiptId(id) {
   return /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id || '');
 }
 
-let currentReceiptIdentity;
 async function receiptCartKey(id) {
-  // On an HTTP entry page Web Crypto hashing is unavailable. Use a per-page
-  // opaque tag so the actual cart identifier never leaves the content script.
-  if (!crypto.subtle) {
-    if (currentReceiptIdentity?.id !== id) {
-      currentReceiptIdentity = {id, key:Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')};
-    }
-    return currentReceiptIdentity.key;
-  }
   const hash = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(id));
   return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,'0')).join('');
 }
@@ -135,8 +113,7 @@ async function readCartDocument(url, merchantHandoff = false) {
 
 async function readReceiptCart(url, merchantHandoff = false) {
   if (new URL(url).pathname === bigCommerceCartsPath) return bigCommerceReceipt(await readCart(url,merchantHandoff));
-  const upgraded = secureReceiptUpgrade(url);
-  const fragment = await readCartDocument(url,merchantHandoff || upgraded);
+  const fragment = await readCartDocument(url,merchantHandoff);
   if (!fragment) return null;
   let summary = null;
   for (const table of fragment.querySelectorAll('table,dl[aria-label]')) {
@@ -145,11 +122,6 @@ async function readReceiptCart(url, merchantHandoff = false) {
     if (summary) return null;
     summary = receipt;
     const id = table.getAttribute('data-cart-id');
-    if (upgraded) {
-      const shown = Array.from(document.querySelectorAll('table[data-cart-id]')).filter(el =>
-        el.getClientRects().length && receiptSummary(el));
-      if (!validReceiptId(id) || shown.length !== 1 || shown[0].dataset.cartId !== id) return null;
-    }
     if (validReceiptId(id)) {
       summary.total.cartKey = await receiptCartKey(id);
     }

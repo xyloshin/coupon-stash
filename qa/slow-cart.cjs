@@ -19,7 +19,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   const visible=test!=='no matching receipt';
   return r.respond({contentType:'text/html',body:'<meta name="generator" content="WooCommerce"><link rel="https://api.w.org/" href="/wp-json/"><form><label>Coupon<input></label><button>Apply</button></form><div class="cart_totals"><p id="total">$100</p><p role="status"></p><div id="couponrow"></div></div><script>document.forms[0].onsubmit=async e=>{e.preventDefault();await fetch("/apply",{method:"POST"});document.querySelector("#total").textContent="$90";document.querySelector("[role=status]").textContent="Coupon code applied successfully.";if('+visible+')document.querySelector("#couponrow").innerHTML=\'<a class="woocommerce-remove-coupon" data-coupon="qa10">Remove</a>\'}</script>'});
  });
- await page.goto('http://'+test.replaceAll(' ','-')+'.example/cart');const worker=await(await b.waitForTarget(t=>t.url().endsWith('/background.js'))).worker();
+ await page.goto('https://'+test.replaceAll(' ','-')+'.example/cart');const worker=await(await b.waitForTarget(t=>t.url().endsWith('/background.js'))).worker();
  await page.type('input','QA10');if(test==='existing baseline'||test==='slow allocation')await wait(150);await page.keyboard.press('Enter');
  let saved=false;
  const end=Date.now()+(test==='slow allocation'?17000:3400);

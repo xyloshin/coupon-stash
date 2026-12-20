@@ -20,7 +20,7 @@ A saved code can stop working. You can keep or remove a code after an unsuccessf
 
 Codes stay in this browser profile. There’s no account, cloud sync or advertising. Removing the extension deletes its local collection.
 
-The extension requests storage and access to HTTP and HTTPS sites because checkout forms appear on many domains. It can read merchant cart information using your existing store session. On eligible page loads, it checks the referring site locally to match checkout redirects. When you open the popup, it checks the active store’s hostname. You can restrict site access in your browser, which limits automatic saves. [Read the privacy notice](PRIVACY.md)
+Coupon Stash works on HTTPS sites in regular browsing windows. It stays off HTTP pages and cannot run in Incognito or private windows. It can read merchant cart information using your existing store session. On eligible page loads, it checks the referring site locally to match checkout redirects. When you open the popup, it checks the active store’s hostname. In a combined discount and gift-card field, the extension uses a temporary fingerprint to match a discount after a redirect. Only a verified coupon joins your collection. You can restrict site access in your browser, which limits automatic saves. [Read the privacy notice](PRIVACY.md)
 
 ## Run from source
 
@@ -32,13 +32,13 @@ Use a separate test profile so you can keep your existing collection intact.
 
 The extension runs directly from that folder. No package installation or build step is required.
 
-## Build and verify v0.5.8
+## Build and verify v0.5.9
 
 Run these commands from the repository root with Python 3.9 or later.
 
 ```sh
 python3 -B qa/build.py
-python3 -B qa/verify_release.py dist/Coupon-Stash-0.5.8.zip
+python3 -B qa/verify_release.py dist/Coupon-Stash-0.5.9.zip
 python3 -B qa/test_verify_release.py
 ```
 

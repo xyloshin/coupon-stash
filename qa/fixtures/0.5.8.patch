@@ -1,0 +1,282 @@
+diff --git b/extension/background.js a/extension/background.js
+index 5398c9c..fb5cbd4 100644
+--- b/extension/background.js
++++ a/extension/background.js
+@@ -3,4 +3,2 @@ importScripts('rules.js');
+ const {local, session} = chrome.storage;
+-// Only the worker and popup need the saved collection.
+-local.setAccessLevel?.({accessLevel:'TRUSTED_CONTEXTS'});
+ const storageWarning = 'storageProblem';
+@@ -51,10 +49,2 @@ async function persist(key,item) {
+
+-async function matchesCoupon(attempt, key) {
+-  if (!attempt?.origin) return false;
+-  const store = new URL(attempt.origin).hostname;
+-  if (!attempt.digest) return isCouponCode(attempt.code) && keyFor(store,attempt.code) === key;
+-  const prefix = 'coupon:' + store + ':';
+-  return key.startsWith(prefix) && await couponDigest(attempt.id,key.slice(prefix.length)) === attempt.digest;
+-}
+-
+ // Cancel only attempts for this exact store and code. Messages are serialized,
+@@ -64,3 +54,4 @@ async function cancelAttempts(couponKey, through = Infinity) {
+   for (const [k,a] of Object.entries(await session.get(null))) {
+-    if (k.startsWith('attempt:') && a?.time <= through && await matchesCoupon(a,couponKey)) keys.push(k);
++    if (k.startsWith('attempt:') && a?.origin && isCouponCode(a.code) && a.time <= through &&
++        keyFor(new URL(a.origin).hostname,a.code) === couponKey) keys.push(k);
+   }
+@@ -111,3 +102,2 @@ async function popup(message) {
+ async function handle(message, sender) {
+-  if (sender.tab?.incognito || chrome.extension?.inIncognitoContext) return;
+   if (sender.url?.startsWith('chrome-extension:') && sender.url === chrome.runtime.getURL('popup.html')) return popup(message);
+@@ -115,3 +105,3 @@ async function handle(message, sender) {
+   const site = new URL(sender.url);
+-  if (site.protocol !== 'https:') return;
++  if (!['https:', 'http:'].includes(site.protocol)) return;
+   const tabId = sender.tab.id;
+@@ -125,11 +115,8 @@ async function handle(message, sender) {
+     for (const [k,a] of Object.entries(await session.get(null))) {
+-      if (k !== key && k.startsWith('attempt:') && !a?.superseded && !a?.savedAt &&
+-          await matchesCoupon(a,target))
++      if (k !== key && k.startsWith('attempt:') && a?.origin && isCouponCode(a.code) &&
++          !a.superseded && !a.savedAt && keyFor(new URL(a.origin).hostname,a.code) === target)
+         changes[k] = {...a,superseded:true};
+     }
+-    // A combined field may hold a gift card. Never put its unverified value
+-    // in either storage area, including during a redirect or a worker restart.
+-    const identity = message.mixed ? {digest:await couponDigest(message.id,message.code)} : {code:message.code};
+     await session.set({...changes,[key]: {
+-      id:message.id, ...identity, origin:site.origin, document:sender.documentId,
++      id:message.id, code:message.code, origin:site.origin, document:sender.documentId,
+       baseline:message.baseline, mixed:message.mixed, dedicated:message.dedicated, time:Date.now()
+@@ -148,13 +135,9 @@ async function handle(message, sender) {
+     const handoff = sender.frameId === 0 && site.protocol === 'https:' &&
+-      message.referrerOrigin === attempt.origin && !attempt.handoffDocument &&
+-      attempt.baseline?.checkoutOrigin === site.origin && attempt.baseline.receiptTotal?.cartKey &&
+-      attempt.baseline.receiptURL && new URL(attempt.baseline.receiptURL).origin === attempt.origin;
++      message.referrerOrigin === attempt.origin && !attempt.handoffDocument;
++    if (!sameSite && !handoff) return;
+     if (!sameSite) {
+-      if (!handoff) return;
+       attempt.handoffDocument = sender.documentId;
+       await session.set({[key]: attempt});
+-      const {code,...transfer} = attempt;
+-      return {...transfer, digest:attempt.digest || await couponDigest(attempt.id,code), handoff:true};
+     }
+-    return {...attempt,handoff:false};
++    return {...attempt,handoff:!sameSite};
+   }
+@@ -168,6 +151,3 @@ async function handle(message, sender) {
+   const store = new URL(attempt.origin).hostname;
+-  const submitted = attempt.digest ? message.code : attempt.code;
+-  if (!isCouponCode(submitted)) return;
+-  const couponKey = keyFor(store,submitted);
+-  if (attempt.digest && !await matchesCoupon(attempt,couponKey)) return;
++  const couponKey = keyFor(store,attempt.code);
+   const pendingKey = retryKey(couponKey);
+@@ -231,3 +211,3 @@ async function handle(message, sender) {
+     await persist(couponKey,{
+-      store,code:submitted,saved:attempt.savedAt,confirmationId:attempt.id,
++      store,code:attempt.code,saved:attempt.savedAt,confirmationId:attempt.id,
+       lastAttempt:attempt.time,firstVerified:previous?.firstVerified ?? attempt.savedAt,
+diff --git b/extension/capture.js a/extension/capture.js
+index 312e40a..71c0f75 100644
+--- b/extension/capture.js
++++ a/extension/capture.js
+@@ -1,3 +1,2 @@
+ (() => {
+-  if (location.protocol !== 'https:' || chrome.extension?.inIncognitoContext) return;
+   // Only the storefront and its same-origin checkout frames can start an attempt.
+@@ -249,6 +248,7 @@
+   // Timing identifies a read-only cart endpoint, never proof that a code worked.
+-  // Use exact secure same-origin routes. No query replay,
++  // Use exact secure same-origin routes (or loopback). No query replay,
+   // response interception, extra host permission or speculative endpoint probing.
+   function trustedOrigin() {
+-    return location.protocol === 'https:';
++    return location.protocol === 'https:' ||
++      (location.protocol === 'http:' && ['127.0.0.1','localhost','[::1]'].includes(location.hostname));
+   }
+@@ -299,3 +299,2 @@
+     if (!watcher) return;
+-    if (watcher.mixed && lastSubmission?.id === watcher.id) lastSubmission = null;
+     watcher.observer.disconnect();
+@@ -309,3 +308,3 @@
+     stop();
+-    let token = attempt.code && matcher(attempt.code);
++    const token = matcher(attempt.code);
+     const before = attempt.baseline;
+@@ -314,3 +313,3 @@
+     const shopify = !attempt.handoff && !api && (known?.shopify || (!known && shopifyCartURL()));
+-    let code = attempt.code?.toUpperCase();
++    const code = attempt.code.toUpperCase();
+     const receiptOrigin = before.receiptURL && new URL(before.receiptURL).origin;
+@@ -319,9 +318,6 @@
+       before.checkoutOrigin === location.origin;
+-    const localReceipt = receiptOrigin === location.origin;
++    const localReceipt = receiptOrigin === location.origin || secureReceiptUpgrade(before.receiptURL);
+     const receipt = !api && !shopify && (localReceipt || merchantHandoff) ? before.receiptURL : null;
+     const cartURL = api?.href || shopify || receipt;
+-    if (!cartURL) {
+-      if (attempt.mixed && lastSubmission?.id === attempt.id) lastSubmission = null;
+-      return;
+-    }
++    if (!cartURL) return;
+     const bigCommerceRetry = receipt && !attempt.handoff && /^coupon[-_]?code$/i.test(fieldBaseline?.field.name) &&
+@@ -350,3 +346,3 @@
+     let cartReads = 0;
+-    const state = {id:attempt.id, mixed:attempt.mixed, observer: new MutationObserver(() => schedule(65)), tick: 0,
++    const state = {observer: new MutationObserver(() => schedule(65)), tick: 0,
+       checking: false, nextRequest: 0};
+@@ -445,22 +441,2 @@
+         }
+-        // A resumed private attempt has only a comparison digest. Recover a
+-        // coupon from the merchant response, never from checkout field text.
+-        if (!code) {
+-          const candidates = api ? response : response?.codes;
+-          for (const candidate of candidates?.keys() || []) {
+-            if (!isCouponCode(candidate) || await couponDigest(attempt.id,candidate) !== attempt.digest) continue;
+-            if (watcher !== state) return;
+-            code = attempt.code = candidate;
+-            token = matcher(code);
+-            break;
+-          }
+-          if (!code) {
+-            if (watcher !== state) return;
+-            if (cartReads >= maxCartReads) { stop(); return; }
+-            state.checking = false;
+-            state.nextRequest = Date.now() + (receipt ? receiptRetryDelays[cartReads-1] : 1000);
+-            schedule(state.nextRequest - Date.now());
+-            return;
+-          }
+-        }
+         if (shopify) { shopCart = response; codes = shopCart?.codes; }
+@@ -493,3 +469,2 @@
+         if (merchantHandoff && watcher === state) { stop(); return; }
+-        if (!code) { if (watcher === state) stop(); return; }
+         // An unavailable cart cannot confirm or retire a code.
+@@ -586,3 +561,3 @@
+           !before.removal && !before.chip && !before.wooRow) {
+-        send({type: 'confirmed', cartConfirmed: true, id: attempt.id, code:attempt.code, money: api || receipt ? allocated.money : shopCart?.money.get(code) ?? null});
++        send({type: 'confirmed', cartConfirmed: true, id: attempt.id, money: api || receipt ? allocated.money : shopCart?.money.get(code) ?? null});
+         stop();
+@@ -605,3 +580,3 @@
+         // error to the same verified offer, and read the merchant's schedule.
+-        state.offerLookup ??= send({type:'previous-verification',id:attempt.id,code:attempt.code}).then(async saved => {
++        state.offerLookup ??= send({type:'previous-verification',id:attempt.id}).then(async saved => {
+           if (!Number.isFinite(saved) || watcher !== state) return null;
+@@ -621,3 +596,3 @@
+         if (state.rejectedDeadline === deadline && Date.now() - state.rejectedAt >= 900) {
+-          send({type: 'retired', proof: 'schedule', serverTime: shopCart.serverTime, id: attempt.id, code:attempt.code, offerEnd: deadline, offerStart: offer?.start});
++          send({type: 'retired', proof: 'schedule', serverTime: shopCart.serverTime, id: attempt.id, offerEnd: deadline, offerStart: offer?.start});
+           stop();
+@@ -637,3 +612,3 @@
+           state.prompted = true;
+-          send({type:'declined',id:attempt.id,code:attempt.code,hosted:Boolean(hosted)});
++          send({type:'declined',id:attempt.id,hosted:Boolean(hosted)});
+         }
+@@ -649,3 +624,2 @@
+       if (watcher !== state || state.checking) return;
+-      if (!code) { checkCart(false); return; }
+       const now = snapshot(roots, token);
+@@ -792,9 +766,2 @@
+
+-  window.addEventListener('pagehide', event => {
+-    // A cached document can outlive the checkout. Drop mixed-field state before freezing.
+-    if (event.persisted && watcher?.mixed) stop();
+-    lastSubmission = null;
+-    cartBefore = null;
+-    stopDiscovery?.();
+-  });
+   let referrerOrigin = '';
+diff --git b/extension/cart.js a/extension/cart.js
+index f65da35..f60cda8 100644
+--- b/extension/cart.js
++++ a/extension/cart.js
+@@ -3,3 +3,3 @@ let nextCartRead = 0;
+ async function readCart(url, merchantHandoff = false) {
+-  if (location.protocol !== 'https:' || new URL(url).protocol !== 'https:' || Date.now() < nextCartRead) return null;
++  if (Date.now() < nextCartRead) return null;
+   const response = await fetch(url, {credentials:merchantHandoff ? 'include' : 'same-origin', mode:merchantHandoff ? 'cors' : 'same-origin',
+diff --git b/extension/manifest.json a/extension/manifest.json
+index 48ae7a8..016f55e 100644
+--- b/extension/manifest.json
++++ a/extension/manifest.json
+@@ -4,4 +4,3 @@
+   "description": "Automatically save coupon codes that work at checkout. Search by store, see past savings and copy a code to try again.",
+-  "version": "0.5.9",
+-  "incognito": "not_allowed",
++  "version": "0.5.8",
+   "permissions": [
+@@ -25,3 +24,4 @@
+       "matches": [
+-        "https://*/*"
++        "https://*/*",
++        "http://*/*"
+       ],
+diff --git b/extension/receipt.js a/extension/receipt.js
+index 2adcb47..1777462 100644
+--- b/extension/receipt.js
++++ a/extension/receipt.js
+@@ -7,2 +7,3 @@ function receiptCartURL() {
+   const url = page.location;
++  const publicHTTP = url.protocol === 'http:' && !['localhost','127.0.0.1','[::1]'].includes(url.hostname);
+   if (url.search) return null;
+@@ -16,2 +17,7 @@ function receiptCartURL() {
+       '#total,[data-testid="order-total"]')).some(el => el.getClientRects().length))) return null;
++  if (publicHTTP) {
++    const canonical = page.document.querySelectorAll('link[rel~="canonical"][href]');
++    if (canonical.length !== 1 || summaries.length !== 1 || !validReceiptId(summaries[0].dataset.cartId)) return null;
++    return secureReceiptUpgrade(canonical[0].href) ? canonical[0].href : null;
++  }
+   return url.origin + url.pathname;
+@@ -70,2 +76,9 @@ function receiptSummary(table) {
+
++function secureReceiptUpgrade(target) {
++  if (!target || location.protocol !== 'http:' || location.port) return false;
++  const url = new URL(target);
++  return url.protocol === 'https:' && url.hostname === location.hostname && !url.port &&
++    !url.username && !url.password && !url.search && !url.hash && url.pathname === location.pathname;
++}
++
+ function validReceiptId(id) {
+@@ -74,3 +87,12 @@ function validReceiptId(id) {
+
++let currentReceiptIdentity;
+ async function receiptCartKey(id) {
++  // On an HTTP entry page Web Crypto hashing is unavailable. Use a per-page
++  // opaque tag so the actual cart identifier never leaves the content script.
++  if (!crypto.subtle) {
++    if (currentReceiptIdentity?.id !== id) {
++      currentReceiptIdentity = {id, key:Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')};
++    }
++    return currentReceiptIdentity.key;
++  }
+   const hash = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(id));
+@@ -115,3 +137,4 @@ async function readReceiptCart(url, merchantHandoff = false) {
+   if (new URL(url).pathname === bigCommerceCartsPath) return bigCommerceReceipt(await readCart(url,merchantHandoff));
+-  const fragment = await readCartDocument(url,merchantHandoff);
++  const upgraded = secureReceiptUpgrade(url);
++  const fragment = await readCartDocument(url,merchantHandoff || upgraded);
+   if (!fragment) return null;
+@@ -124,2 +147,7 @@ async function readReceiptCart(url, merchantHandoff = false) {
+     const id = table.getAttribute('data-cart-id');
++    if (upgraded) {
++      const shown = Array.from(document.querySelectorAll('table[data-cart-id]')).filter(el =>
++        el.getClientRects().length && receiptSummary(el));
++      if (!validReceiptId(id) || shown.length !== 1 || shown[0].dataset.cartId !== id) return null;
++    }
+     if (validReceiptId(id)) {
+diff --git b/extension/rules.js a/extension/rules.js
+index bbd240f..c21184c 100644
+--- b/extension/rules.js
++++ a/extension/rules.js
+@@ -7,9 +7 @@ function isCouponCode(value) {
+ }
+-
+-// The random attempt ID salts each comparison independently. A new checkout
+-// document can match merchant coupon rows without receiving the original input.
+-async function couponDigest(id, code) {
+-  const input = new TextEncoder().encode(JSON.stringify([id,code.toUpperCase()]));
+-  const digest = await crypto.subtle.digest('SHA-256', input);
+-  return Array.from(new Uint8Array(digest), n=>n.toString(16).padStart(2,'0')).join('');
+-}

@@ -24,6 +24,31 @@ function store() {
  const send=(id,type,extra={},sender=merchant)=>new Promise(resolve=>{now++;listener({id,type,code:'TEST10',cartConfirmed:type==='confirmed',...extra},sender,resolve)});
  const ui=(type,extra={})=>send('ui',type,extra,{url:runtime.getURL('popup.html')});
  async function earn(id){await send(id,'attempt');await send(id,'confirmed');}
+ // Verify the worker rejects disallowed contexts independently of manifest injection.
+ await beginPrivacyCheck();
+ async function beginPrivacyCheck(){
+   const invalid=[
+     {...merchant,url:'http://store.example/cart'},
+     {...merchant,url:'http://127.0.0.1/cart'},
+     {...merchant,tab:{id:1,incognito:true}}
+   ];
+   for (const sender of invalid){
+     await send('private','attempt',{},sender);
+     await send('private','confirmed',{},sender);
+     assert.deepEqual(await session.get(null),{});
+     assert.deepEqual(await local.get(null),{});
+   }
+   await send('valid','attempt');
+   const active=await session.get(null);
+   assert(active['attempt:1:0']);
+   for (const sender of invalid){
+     await send('valid','confirmed',{},sender);
+     assert.deepEqual(await session.get(null),active);
+     assert.deepEqual(await local.get(null),{});
+   }
+   await send('valid','supersede');
+   results.push('HTTP and private tabs cannot initiate or confirm a save');
+ }
  await earn('first');
  const initial=await val();assert.equal(initial.confirmations,1);
  local.full=true;await earn('pending');assert.equal((await session.get(retry))[retry].confirmationId,'pending');

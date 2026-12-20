@@ -10,7 +10,7 @@ mkdir "$work/old"
 cp -R extension "$work/old/extension"
 (
   cd "$work/old"
-  git apply "$root/qa/fixtures/0.5.7.patch"
+  git apply "$root/qa/fixtures/0.5.8.patch"
   python3 "$root/qa/package.py"
 )
-bash qa/run.sh "$work/old/Coupon-Stash.zip" "$work/results" "$root/dist/Coupon-Stash-0.5.8.zip"
+bash qa/run.sh "$work/old/Coupon-Stash.zip" "$work/results" "$root/dist/Coupon-Stash-0.5.9.zip"

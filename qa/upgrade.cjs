@@ -30,9 +30,9 @@ async function open(){
 }
 (async()=>{
  try{
- await launch('previous','0.5.7');assert.deepEqual(await read(),{});await earn('WIN10');
+ await launch('previous','0.5.8');assert.deepEqual(await read(),{});await earn('WIN10');
  const before=await read();assert.equal(before[key].money.amount,10);assert.equal(before[key].confirmations,1);ok('Fresh install earned a $10 allocation');
- await require('./close.cjs')(b);await launch('packaged','0.5.8');assert.deepEqual(await read(),before);ok('Exact saved record including confirmation ID survived unpacked upgrade');
+ await require('./close.cjs')(b);await launch('packaged','0.5.9');assert.deepEqual(await read(),before);ok('Exact saved record including confirmation ID survived unpacked upgrade');
  assert.equal(await w.evaluate(async()=>Object.keys(await chrome.storage.session.get(null)).length),0);ok('Session cleared');
  await earn('WIN10');const again=await read();assert.equal(again[key].confirmations,2);assert.equal(again[key].firstVerified,before[key].firstVerified);assert(again[key].saved>before[key].saved);ok('Reapply advanced date and count without duplicating');
  const p=await open();assert.match(await p.$eval('.date',x=>x.textContent),/Last worked/);
@@ -49,12 +49,12 @@ async function open(){
   return {ms:Math.round(performance.now()-start),rows:document.querySelectorAll('#list li').length};
  });results.scale=perf;assert.equal(perf.rows,1001);ok('1001 verified rows rendered');
  await p.click('#toggle-search');await p.type('#search','FIX999');assert.equal(await p.$eval('#list .code',e=>e.textContent),'FIX999');ok('Search in large collection');
- await require('./close.cjs')(b);await launch('packaged','0.5.8');assert.deepEqual((await read())[key],again[key]);ok('Second restart preserved updated entry');
+ await require('./close.cjs')(b);await launch('packaged','0.5.9');assert.deepEqual((await read())[key],again[key]);ok('Second restart preserved updated entry');
  const all=await read();
- await require('./close.cjs')(b);await launch('previous','0.5.7');assert.deepEqual(await read(),all);
+ await require('./close.cjs')(b);await launch('previous','0.5.8');assert.deepEqual(await read(),all);
  const oldPopup=await open();assert.match(await oldPopup.$eval('.history',x=>x.textContent),/Worked 2 times/);
  ok('Rollback reopened the collection and retained updated data');
- await require('./close.cjs')(b);await launch('packaged','0.5.8');assert.deepEqual(await read(),all);
+ await require('./close.cjs')(b);await launch('packaged','0.5.9');assert.deepEqual(await read(),all);
  ok('Re-upgrade kept the full collection');
  } finally {if(b?.connected)await require('./close.cjs')(b)}
 })().catch(e=>{results.error=e.message;save();console.error(e);process.exitCode=1});

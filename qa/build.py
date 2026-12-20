@@ -6,8 +6,8 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'dist'
 def main():
     expected, filename = (ROOT / 'SHA256SUMS.txt').read_text().strip().split()
-    if filename != 'Coupon-Stash-0.5.8.zip':
-        raise ValueError('Expected the 0.5.8 release filename')
+    if filename != 'Coupon-Stash-0.5.9.zip':
+        raise ValueError('Expected the 0.5.9 release filename')
     if OUT.is_symlink():
         raise ValueError('Refusing a linked output directory')
     OUT.mkdir(exist_ok=True)

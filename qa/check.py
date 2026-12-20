@@ -5,7 +5,7 @@ if not __debug__: raise RuntimeError('Run without Python optimization')
 load=lambda name: json.loads(Path(name+'.json').read_text())
 def check_pre_ship(browser):
  report=load('pre-ship-'+browser)
- assert report['version']=='0.5.8' and report['browser']==browser
+ assert report['version']=='0.5.9' and report['browser']==browser
  assert len(report['popup'])==len(set(report['popup']))==6
  cases={row['test']:row for row in report['carts']}
  assert len(report['carts'])==6 and set(cases)=={'order','line','previous','late','missing','string-zero'}
@@ -13,6 +13,22 @@ def check_pre_ship(browser):
  for name,row in cases.items():
   assert row['writes']==int(name in ('late','missing')),row
   assert row['reads']>={'late':2,'missing':1}.get(name,10),row
+
+def check_privacy(browser):
+ report=load('privacy-'+browser)
+ assert report['browser']==browser and report['version']=='0.5.9' and report['incognito']=='not_allowed'
+ rows=report['rows']
+ blocked={'http','password','otp','payment','gift'}
+ allowed={'coupon','mixed-coupon'}
+ names=blocked|allowed|{'mixed-gift','mixed-rejected'}
+ assert len(rows)==18 and {(r['platform'],r['name']) for r in rows}=={
+  (platform,name) for platform in ('shopify','woo') for name in names}
+ for r in rows:
+  assert r['pass'] and not r['leak'] and r['unexpected']==0,r
+  assert r['saved']==(r['name'] in allowed) and r['saves']==int(r['saved']),r
+  if r['saved']: assert r['amount']==5,r
+  if r['name'] in blocked: assert r['initial']==r['followup']==r['writes']==0,r
+  else: assert r['initial']>0 and r['followup']>0,r
 
 def check_appearance(browser):
  folder=Path('appearance-'+browser)
@@ -78,7 +94,7 @@ def check():
      x['records']==int(expected) and not x['review'] for x in samples), [x for x in samples if not x['pass']]
  for mode,expected in [('coupon',True),('other',False)]:
   samples=sum((load('locale/observed-'+mode+'-'+part) for part in ('matrix','extra')),[])
-  assert len(samples)==26 and {x['name'] for x in samples}=={x['name'] for x in u}-{'Public plain HTTP checkout'}
+  assert len(samples)==27 and {x['name'] for x in samples}=={x['name'] for x in u}
   assert all(x['endpoint']=='/wp-json/wc/store/v1/cart' and x['reads']>=2 and x['pass'] and x['mode']==mode and
     x['written']==x['actual']==expected and x['records']==int(expected) and not x['review'] for x in samples)
  for part,route in [('extra','/wp-json/wc/store/v1/cart'), ('matrix','/api/storefront/carts')]:
@@ -90,9 +106,9 @@ def check():
     assert x['mode']==mode and x['endpoint']==route and x['fixtureTotal']=='90.00' and x['reads']>=2,x
     assert x['pass'] and not x['review'] and x['written']==x['actual']==expected and x['records']==int(expected),x
  for browser in ('brave','chrome'):
-  assert load('two-tabs-'+browser)==dict(version='0.5.8',channel=browser,kept=True,events=[])
+  assert load('two-tabs-'+browser)==dict(version='0.5.9',channel=browser,kept=True,events=[])
   continuity=load('continuity-'+browser)
-  assert continuity['version']=='0.5.8' and not continuity['leak']
+  assert continuity['version']=='0.5.9' and not continuity['leak']
   audit=continuity['audit']
   assert not audit['leak'] and audit['local']>0 and audit['session']>=27
   attempts=continuity['rows']
@@ -133,7 +149,8 @@ def check():
    positive=row['name'] in ('accepted','slow')
    assert row['pass'] and row['posts']==2 and row['writes']==int(positive) and row['reads']>=(3 if positive else 1),row
   check_pre_ship(browser)
-  stress=load('stress-'+browser+'-0.5.8')
+  check_privacy(browser)
+  stress=load('stress-'+browser+'-0.5.9')
   assert len(stress)==14 and all(row['pass'] for row in stress),stress
   assert {r['name'] for r in stress if r['writes']==1}=={'valid','no-total','smaller-than-total','stacked','mirror'}
   assert {r['name'] for r in stress if r['writes']==0 and r['preserved']}=={'exceeds-prior-unchanged','zero','text-zero','decimal-text-zero','negative-total','exceeds-entire-discount','no-allocation','eligible-false','stacked-overspend'}
@@ -148,7 +165,7 @@ def check():
   assert collection['popup'] and len(collection['checks'])==12
   assert [row['amount'] for row in collection['checks']]==[209,5,5,None,1000,1.25,None,None,5.5,None,None,None]
   assert [row['writes'] for row in collection['checks']]==[1]*9+[0]*3
- assert len(load('recovery'))==23
+ assert len(load('recovery'))==24
  assert load('parallel-retries')==dict(traces=1536,expectedDeletes=592,preserved=944,withRestart=768,tiedStarts=768)
  for browser in ('chrome','brave'):
   guards=load('discovery-'+browser)
@@ -162,7 +179,7 @@ def check():
  assert sum(x['wanted'] for x in a)==27 and not any(x['written'] or x['actual'] for x in a)
  assert all(not x['written'] and not x['actual'] for x in a+b if not x['wanted'])
  assert all(not x['review'] for x in b if x['actual']), 'Verified entries must not request manual confirmation'
- assert [x['name'] for x in b if not x['pass']]==['Public plain HTTP checkout']
+ assert all(x['pass'] for x in b), [x['name'] for x in b if not x['pass']]
  with open('capture.csv','w',newline='') as f:
   w=csv.writer(f)
   observed={x['name']:x for x in u}
@@ -186,14 +203,15 @@ def check():
   assert all(r['whileAway']==r['afterReturn']==int(r['valid']) and r['amount']==(10 if r['valid'] else None) for r in tls)
  for prefix,tag in [('', 'brave'),('','chrome')]+([('cft/','chrome')] if Path('cft').is_dir() else []):
   e=load(prefix+'expiry-candidate-'+tag)
-  assert len(e)==32 and all(x['ok'] and x['version']=='0.5.8' for x in e)
+  assert len(e)==32 and all(x['ok'] and x['version']=='0.5.9' for x in e)
   assert {x['name'] for x in e if x['wasRemoved']}=={'legacy-expired','named-alert','expired'}
   assert sum(x['remaining'] for x in e)==28
   r=load(prefix+'rea-'+tag)
   assert len(r)==27 and all(x['ok'] for x in r)
+  assert all(x['reads']==0 and not x['wrote'] for x in r[-7:])
  assert len(load('final-qa/shopify-results'))==14 and all(x['saved']==x['expected']==x['written'] for x in load('final-qa/shopify-results'))
  assert len(load('final-qa/ordering'))==8 and len(load('final-qa/health'))==26
- print('PASS for supported receipts and automatic-only operation. Original automatic misses: 27 without itemization, 1 without a secure receipt. Separate enriched experiments: 27/27 in each of three runs. Redirects 72/72. Zero unrelated writes.')
+ print('PASS for supported receipts and automatic-only operation. Unitemized controls skipped: 27/27. HTTPS receipts: 27/27. Separate enriched experiments: 27/27 in each of three runs. Redirects 72/72. Zero unrelated writes.')
 def package():
  archive=Path('Coupon-Stash.zip')
  sha=lambda b:hashlib.sha256(b).hexdigest()
@@ -206,7 +224,7 @@ def package():
   assert all(f.is_file() and not f.is_symlink() for f in Path(folder).iterdir())
   assert files=={f.name:f.read_bytes() for f in Path(folder).iterdir()}
  m=json.loads(files['manifest.json'])
- assert m['manifest_version']==3 and m['version']=='0.5.8' and m['permissions']==['storage']
+ assert m['manifest_version']==3 and m['version']=='0.5.9' and m['permissions']==['storage']
  assert m['name']==m['action']['default_title']=='Coupon Stash'
  assert m['icons']==m['action']['default_icon']
  assert set(files)=={'manifest.json',*m['icons'].values(),*m['content_scripts'][0]['js'],m['background']['service_worker'],m['action']['default_popup'],'popup.css','popup.js'}
@@ -217,16 +235,18 @@ def package():
    assert not re.search(rb'-----BEGIN [^\n]+PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{28}|sk-[A-Za-z0-9_-]{25,}|AKIA[A-Z0-9]{16}|/Users/|/private/tmp/|[\w.-]+@[\w.]+\.[a-z]{2,}|\beval\(|new Function\(|<script[^>]+src=["\x27]https?://',v)
  prev=Path('previous')
  previous=json.loads((prev/'manifest.json').read_text())
- assert previous['version']=='0.5.7'
- assert all(m[k]==previous[k] for k in ('permissions','content_scripts','background'))
- assert not (m.keys()-previous.keys())
+ assert previous['version']=='0.5.8'
+ assert m['incognito']=='not_allowed'
+ assert m['content_scripts']==[dict(previous['content_scripts'][0],matches=['https://*/*'])]
+ assert m.keys()-previous.keys()=={'incognito'}
+ assert all(m[k]==previous[k] for k in ('permissions','background'))
  digest=sha(archive.read_bytes())
  if Path('integrity.json').exists():
   assert load('integrity')['zipSHA256']==digest,'Archive changed after initial verification'
  for folder in ('rerun1','rerun2','locale'):
   if Path(folder).exists():
    assert files=={f.name:f.read_bytes() for f in (Path(folder)/'packaged').iterdir()},folder
- result={'version':m['version'],'zipSHA256':digest,'bytes':archive.stat().st_size,'fileHashes':{k:sha(v)for k,v in files.items()},'changed':sorted(k for k in files if files[k]!=(prev/k).read_bytes()),'matchesSource':True,'unchangedPermissions':True,'syntaxChecks':sum(k.endswith('.js')for k in files),'basicPatternScan':'no matches','iconSizesVerified':True}
+ result={'version':m['version'],'zipSHA256':digest,'bytes':archive.stat().st_size,'fileHashes':{k:sha(v)for k,v in files.items()},'changed':sorted(k for k in files if files[k]!=(prev/k).read_bytes()),'matchesSource':True,'unchangedPermissions':True,'httpsOnly':True,'incognitoDisabled':True,'syntaxChecks':sum(k.endswith('.js')for k in files),'basicPatternScan':'no matches','iconSizesVerified':True}
  Path('integrity.json').write_text(json.dumps(result,indent=2))
  print(digest)
 if __name__=='__main__':

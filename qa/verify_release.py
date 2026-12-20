@@ -1,4 +1,4 @@
-"""Verify the exact Coupon Stash 0.5.8 release ZIP against this checkout."""
+"""Verify the exact Coupon Stash 0.5.9 release ZIP against this checkout."""
 import argparse
 import hashlib
 import io
@@ -8,7 +8,7 @@ import zipfile
 
 
 SOURCE = Path(__file__).resolve().parents[1] / "extension"
-SHA256 = "9914c8cade5fbb4fdb1de49d6674e4f6868eb3220ab5f058003fa14fb75eacc8"
+SHA256 = "7c405e1e27e5515a57e098441476bfca488bf454e56e6f0acc6c48441e9332fc"
 FILES = frozenset({
     "manifest.json", "background.js", "bigcommerce.js", "capture.js", "cart.js",
     "popup.css", "popup.html", "popup.js", "receipt.js", "rules.js", "shopify.js",
@@ -24,7 +24,7 @@ def verify(path):
         data = stream.read(1024 * 1024 + 1)
     # Authenticate the same bytes we will parse. Cap reads for oversized inputs.
     if len(data) > 1024 * 1024 or hashlib.sha256(data).hexdigest() != SHA256:
-        raise ValueError("SHA-256 mismatch for Coupon Stash 0.5.8")
+        raise ValueError("SHA-256 mismatch for Coupon Stash 0.5.9")
     if not stat.S_ISDIR(SOURCE.lstat().st_mode) or {p.name for p in SOURCE.iterdir()} != FILES:
         raise ValueError("Unexpected extension directory or file list")
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
@@ -47,4 +47,4 @@ if __name__ == "__main__":
         verify(parser.parse_args().zip)
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
         parser.exit(1, f"Verification failed. {exc}\n")
-    print(f"Verified Coupon Stash 0.5.8 · {len(FILES)} files · SHA-256 {SHA256}")
+    print(f"Verified Coupon Stash 0.5.9 · {len(FILES)} files · SHA-256 {SHA256}")

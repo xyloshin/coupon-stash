@@ -9,7 +9,7 @@ if [[ -n "${3:-}" ]]; then
   upload="$(cd "$(dirname "$3")" && pwd)/$(basename "$3")"
   test -f "$upload"
 fi
-test "$(shasum -a 256 "$base" | awk '{print $1}')" = a2d401318812958b0dcb9a93f4da4f52931a5b1b2d1adc256527ecfeedd8f19a
+test "$(shasum -a 256 "$base" | awk '{print $1}')" = 9914c8cade5fbb4fdb1de49d6674e4f6868eb3220ab5f058003fa14fb75eacc8
 mkdir "$out"
 cp -R "$here/../extension" "$out/"
 cp "$here"/*.cjs "$here"/*.py "$here"/package*.json "$out/"
@@ -24,8 +24,14 @@ if [[ -n "${3:-}" ]]; then cmp "$upload" Coupon-Stash.zip; fi
 python3 check.py --package-only
 openssl req -new -newkey rsa:2048 -x509 -nodes -days 2 -subj /CN=localhost -out test-server.crt -keyout test-server.key
 openssl x509 -in test-server.crt -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -binary | openssl base64 -A > test-server.pin
+node mixed-worker.cjs packaged
 python3 full-qa.py
-for browser in brave chrome; do
+# Browser-specific reports have distinct names. Keep each browser's
+# checks sequential and isolate the logs when the two run together.
+check_browser() {
+  local browser="$1"
+  node discovery.cjs "$browser"
+  node privacy.cjs "$browser"
   node cart-consistency.cjs "$browser"
   node retry-overlap.cjs "$browser"
   node checkout-decisions.cjs "$browser"
@@ -42,7 +48,10 @@ for browser in brave chrome; do
   node expiry.cjs "$PWD/packaged" "$browser"
   node calendar.cjs "$PWD/packaged" "$browser"
   QA_BROWSER="$browser" node rea-qa.cjs "$PWD/packaged"
-done
+}
+check_browser brave > brave.log 2>&1 & brave_pid=$!
+check_browser chrome > chrome.log 2>&1 & chrome_pid=$!
+check_scenarios() {
 node conflicts.cjs
 python3 paired/paired.py . packaged
 python3 observed.py
@@ -55,8 +64,6 @@ mkdir locale
 cp -R packaged observed.py backed-{matrix,extra}.cjs locale/
 (cd locale && python3 observed.py --locale)
 python3 redirects.py
-node discovery.cjs brave
-node discovery.cjs chrome
 node skip.cjs
 node recovery.cjs packaged
 node parallel-retries.cjs packaged
@@ -73,5 +80,19 @@ for name in ['rea-qa','expiry']:
 PY
   (cd cft && node expiry.cjs "$PWD/../packaged" chrome && QA_BROWSER=chrome node rea-qa.cjs "$PWD/../packaged")
 fi
+}
+check_scenarios > scenarios.log 2>&1 & scenarios_pid=$!
+failed=0
+for job in "brave:$brave_pid" "chrome:$chrome_pid" "scenarios:$scenarios_pid"; do
+  name="${job%:*}"
+  if wait "${job#*:}"; then
+    echo "$name passed"
+  else
+    echo "$name failed" >&2
+    tail -25 "$name.log" >&2
+    failed=1
+  fi
+done
+test "$failed" = 0
 python3 check.py
 if [[ -n "${3:-}" ]]; then cmp "$upload" Coupon-Stash.zip; fi

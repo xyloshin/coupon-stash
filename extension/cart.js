@@ -1,7 +1,7 @@
 // Read cart evidence with browser-enforced origin checks and merchant backoff.
 let nextCartRead = 0;
 async function readCart(url, merchantHandoff = false) {
-  if (Date.now() < nextCartRead) return null;
+  if (location.protocol !== 'https:' || new URL(url).protocol !== 'https:' || Date.now() < nextCartRead) return null;
   const response = await fetch(url, {credentials:merchantHandoff ? 'include' : 'same-origin', mode:merchantHandoff ? 'cors' : 'same-origin',
     referrerPolicy:'no-referrer', cache:'no-store',
     redirect:'error', signal:AbortSignal.timeout(3500)});

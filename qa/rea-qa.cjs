@@ -10,7 +10,7 @@ const cases=[
  ['identical UI with no matching receipt','generic','other'],['generic UI only','generic','missing'],
  ['late receipt at listed checkout','late','ok',true],['late wrong coupon','late','other'],['different cart after redirect','late','replacement'],
  ['unlisted checkout','late','unlisted'],['merchant denies cross-origin read','late','denied'],['no original cart id','late','noid'],
- ['secure mirror of HTTP cart','mirror','ok',true],['HTTP entry with no secure canonical','mirror','nocanonical'],
+ ['HTTP cart with secure mirror is ignored','mirror','ok'],['HTTP entry with no secure canonical','mirror','nocanonical'],
  ['other host canonical','mirror','otherhost'],['secure mirror different cart','mirror','replacement'],['secure mirror refuses CORS','mirror','denied'],
  ['unidentified HTTP cart','mirror','noid'],['unrelated repricing on secure mirror','mirror','other']];
 function table(row,total,cartId){return '<table aria-label="Cart summary" '+(cartId?'data-cart-id="'+cartId+'"':'')+'>'+(row?'<tr><th>Coupon code: '+row+'</th><td>-USD 10.00</td></tr>':'')+'<tr><th>Order total</th><td>USD '+total+'.00</td></tr></table>';}
@@ -56,7 +56,7 @@ function table(row,total,cartId){return '<table aria-label="Cart summary" '+(car
   await p.goto(site+route);await p.type('input',code,{delay:30});await sleep(180);await p.click('button');await sleep(type==='late'?2600:1600);
   const key='coupon:'+hostname+':'+code;
   const result=await w.evaluate(async k=>({row:(await chrome.storage.local.get(k))[k]||null,wrote:globalThis.writes.includes(k)}),key);
-  const ok=Boolean(result.row)===wanted && result.wrote===wanted && (!wanted||result.row.money?.amount===10) && !insecureReads&&!otherRequests;
+  const ok=Boolean(result.row)===wanted && result.wrote===wanted && (!wanted||result.row.money?.amount===10) && !insecureReads&&!otherRequests && (type!=='mirror' || (submitted>0 && reads===0));
   rows.push({name,wanted,wrote:result.wrote,amount:result.row?.money?.amount||null,reads,insecureReads,otherRequests,ok});
   fs.writeFileSync('rea-'+browser+'.json',JSON.stringify(rows,null,2));console.log(ok?'PASS':'FAIL',name,result.wrote,reads);await p.close();
  }

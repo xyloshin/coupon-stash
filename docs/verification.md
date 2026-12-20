@@ -8,9 +8,11 @@ A storefront can display just the new total and still provide the evidence in it
 
 On WooCommerce, the extension also recognizes a successful cart request ending in `?_locale=user`. It drops the locale selector before reading the cart. The request only identifies the cart. Saving still requires a new discount for the submitted code. WooCommerce savings include the tax reduction attributed to that coupon.
 
-If the store provides only an unitemized total or success message, Coupon Stash skips the save. A sale, a different coupon or a gift card can produce the same visible result. Missing permissions, blocked requests and redirects can limit coverage. An insecure public HTTP total alone is insufficient.
+If the store provides only an unitemized total or success message, Coupon Stash skips the save. A sale, a different coupon or a gift card can produce the same visible result. Missing permissions, blocked requests and redirects can limit coverage. Coupon Stash skips HTTP pages entirely. It runs only in regular browsing windows.
 
 When a Shopify or WooCommerce cart provides stable details, Coupon Stash compares them before and after Apply. A changed cart identifier, currency, item ID or quantity stops the attempt. Reordering items or rotating the private key on the same Shopify cart leaves the comparison intact. A merchant that adds a free item can therefore cause a missed save. Where no comparable details exist, the usual allocation and expiry checks still apply.
+
+On a combined discount and gift-card field, a new random identifier and the submitted code produce a temporary fingerprint. After a redirect, the extension can compare that fingerprint with itemized coupon entries. A gift-card payment alone never qualifies as a discount.
 
 When a store switches immediately to a hosted checkout, Coupon Stash can start reading the original cart as the form is submitted. It can still miss a discount if the page closes before any reliable response arrives.
 

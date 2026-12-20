@@ -1,4 +1,5 @@
 (() => {
+  if (location.protocol !== 'https:' || chrome.extension?.inIncognitoContext) return;
   // Only the storefront and its same-origin checkout frames can start an attempt.
   if (window !== top && Array.from(location.ancestorOrigins).some(origin => origin !== location.origin)) return;
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
@@ -246,11 +247,10 @@
   }
 
   // Timing identifies a read-only cart endpoint, never proof that a code worked.
-  // Use exact secure same-origin routes (or loopback). No query replay,
+  // Use exact secure same-origin routes. No query replay,
   // response interception, extra host permission or speculative endpoint probing.
   function trustedOrigin() {
-    return location.protocol === 'https:' ||
-      (location.protocol === 'http:' && ['127.0.0.1','localhost','[::1]'].includes(location.hostname));
+    return location.protocol === 'https:';
   }
 
   function observedCart(value) {
@@ -297,6 +297,7 @@
 
   function stop() {
     if (!watcher) return;
+    if (watcher.mixed && lastSubmission?.id === watcher.id) lastSubmission = null;
     watcher.observer.disconnect();
     watcher.departure?.abort();
     clearTimeout(watcher.tick);
@@ -306,20 +307,23 @@
 
   function watch(attempt, roots, fieldBaseline) {
     stop();
-    const token = matcher(attempt.code);
+    let token = attempt.code && matcher(attempt.code);
     const before = attempt.baseline;
     const known = before.observed && !attempt.handoff && observedCart(before.cartURL);
     const api = !attempt.handoff && (known?.woo || (!known && wooCartURL()));
     const shopify = !attempt.handoff && !api && (known?.shopify || (!known && shopifyCartURL()));
-    const code = attempt.code.toUpperCase();
+    let code = attempt.code?.toUpperCase();
     const receiptOrigin = before.receiptURL && new URL(before.receiptURL).origin;
     const merchantHandoff = attempt.handoff && before.receiptTotal?.cartKey &&
       receiptOrigin === attempt.origin && receiptOrigin.startsWith('https://') &&
       before.checkoutOrigin === location.origin;
-    const localReceipt = receiptOrigin === location.origin || secureReceiptUpgrade(before.receiptURL);
+    const localReceipt = receiptOrigin === location.origin;
     const receipt = !api && !shopify && (localReceipt || merchantHandoff) ? before.receiptURL : null;
     const cartURL = api?.href || shopify || receipt;
-    if (!cartURL) return;
+    if (!cartURL) {
+      if (attempt.mixed && lastSubmission?.id === attempt.id) lastSubmission = null;
+      return;
+    }
     const bigCommerceRetry = receipt && !attempt.handoff && /^coupon[-_]?code$/i.test(fieldBaseline?.field.name) &&
       !attempt.mixed && receipt === location.origin + bigCommerceCartsPath;
     const startedAt = performance.now();
@@ -344,7 +348,7 @@
     const receiptRetryDelays = [900, 900, 5000];
     const maxCartReads = receipt ? receiptRetryDelays.length + 1 : 10;
     let cartReads = 0;
-    const state = {observer: new MutationObserver(() => schedule(65)), tick: 0,
+    const state = {id:attempt.id, mixed:attempt.mixed, observer: new MutationObserver(() => schedule(65)), tick: 0,
       checking: false, nextRequest: 0};
     watcher = state;
     function schedule(ms) {
@@ -439,6 +443,26 @@
           const initial = fieldBaseline?.fingerprint ?? before.fingerprint;
           if ((initial ?? null) !== response.fingerprint) { stop(); return; }
         }
+        // A resumed private attempt has only a comparison digest. Recover a
+        // coupon from the merchant response, never from checkout field text.
+        if (!code) {
+          const candidates = api ? response : response?.codes;
+          for (const candidate of candidates?.keys() || []) {
+            if (!isCouponCode(candidate) || await couponDigest(attempt.id,candidate) !== attempt.digest) continue;
+            if (watcher !== state) return;
+            code = attempt.code = candidate;
+            token = matcher(code);
+            break;
+          }
+          if (!code) {
+            if (watcher !== state) return;
+            if (cartReads >= maxCartReads) { stop(); return; }
+            state.checking = false;
+            state.nextRequest = Date.now() + (receipt ? receiptRetryDelays[cartReads-1] : 1000);
+            schedule(state.nextRequest - Date.now());
+            return;
+          }
+        }
         if (shopify) { shopCart = response; codes = shopCart?.codes; }
         else if (receipt) {
           // The merchant must newly itemize this exact coupon as a deduction in
@@ -467,6 +491,7 @@
       }
       catch {
         if (merchantHandoff && watcher === state) { stop(); return; }
+        if (!code) { if (watcher === state) stop(); return; }
         // An unavailable cart cannot confirm or retire a code.
       }
       if (watcher !== state) return;
@@ -559,7 +584,7 @@
         field.value.trim().toUpperCase() === code);
       if (!retire && correlated && hostedConfirmed && (baselineAbsent || newWooReceipt) && allocated && !before.named && !before.discountNamed &&
           !before.removal && !before.chip && !before.wooRow) {
-        send({type: 'confirmed', cartConfirmed: true, id: attempt.id, money: api || receipt ? allocated.money : shopCart?.money.get(code) ?? null});
+        send({type: 'confirmed', cartConfirmed: true, id: attempt.id, code:attempt.code, money: api || receipt ? allocated.money : shopCart?.money.get(code) ?? null});
         stop();
         return;
       }
@@ -578,7 +603,7 @@
       if (hosted && shopCart && previouslyRejected === false && feedback !== 'conflict') {
         // Shopify omits declined hosted codes from cart.js. Bind the new field
         // error to the same verified offer, and read the merchant's schedule.
-        state.offerLookup ??= send({type:'previous-verification',id:attempt.id}).then(async saved => {
+        state.offerLookup ??= send({type:'previous-verification',id:attempt.id,code:attempt.code}).then(async saved => {
           if (!Number.isFinite(saved) || watcher !== state) return null;
           const published = await storefrontOffer(code);
           return published && saved >= published.start && saved < published.end ? published : null;
@@ -594,7 +619,7 @@
           return;
         }
         if (state.rejectedDeadline === deadline && Date.now() - state.rejectedAt >= 900) {
-          send({type: 'retired', proof: 'schedule', serverTime: shopCart.serverTime, id: attempt.id, offerEnd: deadline, offerStart: offer?.start});
+          send({type: 'retired', proof: 'schedule', serverTime: shopCart.serverTime, id: attempt.id, code:attempt.code, offerEnd: deadline, offerStart: offer?.start});
           stop();
           return;
         }
@@ -610,7 +635,7 @@
         state.signal = signal;
         if (signal && !state.prompted && Date.now()-state.signalAt >= 900) {
           state.prompted = true;
-          send({type:'declined',id:attempt.id,hosted:Boolean(hosted)});
+          send({type:'declined',id:attempt.id,code:attempt.code,hosted:Boolean(hosted)});
         }
       }
       state.checking = false;
@@ -622,6 +647,7 @@
     }
     function check() {
       if (watcher !== state || state.checking) return;
+      if (!code) { checkCart(false); return; }
       const now = snapshot(roots, token);
       const isTerminal = now.terminal && !before.terminal && !before.retryNotice &&
         retryNotice(fieldBaseline?.field,token,attempt.dedicated) === 'expired';
@@ -764,6 +790,13 @@
     if (fields.length === 1) submit(fields[0], event.detail === 0 ? 'implicit' : 'click');
   }, true);
 
+  window.addEventListener('pagehide', event => {
+    // A cached document can outlive the checkout. Drop mixed-field state before freezing.
+    if (event.persisted && watcher?.mixed) stop();
+    lastSubmission = null;
+    cartBefore = null;
+    stopDiscovery?.();
+  });
   let referrerOrigin = '';
   try { referrerOrigin = new URL(document.referrer).origin; } catch { /* Direct visit. */ }
   send({type: 'resume', referrerOrigin}).then(attempt => {

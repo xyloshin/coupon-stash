@@ -1,6 +1,8 @@
 importScripts('rules.js');
 
 const {local, session} = chrome.storage;
+// Only the worker and popup need the saved collection.
+local.setAccessLevel?.({accessLevel:'TRUSTED_CONTEXTS'});
 const storageWarning = 'storageProblem';
 const retryKey = key => 'pending:' + key;
 const failedKey = key => 'failed:' + key;
@@ -47,13 +49,20 @@ async function persist(key,item) {
   return true;
 }
 
+async function matchesCoupon(attempt, key) {
+  if (!attempt?.origin) return false;
+  const store = new URL(attempt.origin).hostname;
+  if (!attempt.digest) return isCouponCode(attempt.code) && keyFor(store,attempt.code) === key;
+  const prefix = 'coupon:' + store + ':';
+  return key.startsWith(prefix) && await couponDigest(attempt.id,key.slice(prefix.length)) === attempt.digest;
+}
+
 // Cancel only attempts for this exact store and code. Messages are serialized,
 // so a new submission after removal can earn the code again.
 async function cancelAttempts(couponKey, through = Infinity) {
   const keys = [];
   for (const [k,a] of Object.entries(await session.get(null))) {
-    if (k.startsWith('attempt:') && a?.origin && isCouponCode(a.code) && a.time <= through &&
-        keyFor(new URL(a.origin).hostname,a.code) === couponKey) keys.push(k);
+    if (k.startsWith('attempt:') && a?.time <= through && await matchesCoupon(a,couponKey)) keys.push(k);
   }
   if (keys.length) await session.remove(keys);
 }
@@ -100,10 +109,11 @@ async function popup(message) {
 }
 
 async function handle(message, sender) {
+  if (sender.tab?.incognito || chrome.extension?.inIncognitoContext) return;
   if (sender.url?.startsWith('chrome-extension:') && sender.url === chrome.runtime.getURL('popup.html')) return popup(message);
   if (sender.tab?.id == null || !sender.url) return;
   const site = new URL(sender.url);
-  if (!['https:', 'http:'].includes(site.protocol)) return;
+  if (site.protocol !== 'https:') return;
   const tabId = sender.tab.id;
   const key = 'attempt:' + tabId + ':' + sender.frameId;
   if (message.type === 'attempt' && isCouponCode(message.code)) {
@@ -113,12 +123,15 @@ async function handle(message, sender) {
     const target = keyFor(site.hostname,message.code);
     const changes = {};
     for (const [k,a] of Object.entries(await session.get(null))) {
-      if (k !== key && k.startsWith('attempt:') && a?.origin && isCouponCode(a.code) &&
-          !a.superseded && !a.savedAt && keyFor(new URL(a.origin).hostname,a.code) === target)
+      if (k !== key && k.startsWith('attempt:') && !a?.superseded && !a?.savedAt &&
+          await matchesCoupon(a,target))
         changes[k] = {...a,superseded:true};
     }
+    // A combined field may hold a gift card. Never put its unverified value
+    // in either storage area, including during a redirect or a worker restart.
+    const identity = message.mixed ? {digest:await couponDigest(message.id,message.code)} : {code:message.code};
     await session.set({...changes,[key]: {
-      id:message.id, code:message.code, origin:site.origin, document:sender.documentId,
+      id:message.id, ...identity, origin:site.origin, document:sender.documentId,
       baseline:message.baseline, mixed:message.mixed, dedicated:message.dedicated, time:Date.now()
     }});
     return;
@@ -133,13 +146,17 @@ async function handle(message, sender) {
   if (message.type === 'resume') {
     if (attempt.document === sender.documentId || attempt.savedAt) return;
     const handoff = sender.frameId === 0 && site.protocol === 'https:' &&
-      message.referrerOrigin === attempt.origin && !attempt.handoffDocument;
-    if (!sameSite && !handoff) return;
+      message.referrerOrigin === attempt.origin && !attempt.handoffDocument &&
+      attempt.baseline?.checkoutOrigin === site.origin && attempt.baseline.receiptTotal?.cartKey &&
+      attempt.baseline.receiptURL && new URL(attempt.baseline.receiptURL).origin === attempt.origin;
     if (!sameSite) {
+      if (!handoff) return;
       attempt.handoffDocument = sender.documentId;
       await session.set({[key]: attempt});
+      const {code,...transfer} = attempt;
+      return {...transfer, digest:attempt.digest || await couponDigest(attempt.id,code), handoff:true};
     }
-    return {...attempt,handoff:!sameSite};
+    return {...attempt,handoff:false};
   }
   if (message.id !== attempt.id || (!sameSite && attempt.handoffDocument !== sender.documentId)) return;
   if (message.type === 'supersede') {
@@ -149,7 +166,10 @@ async function handle(message, sender) {
     return;
   }
   const store = new URL(attempt.origin).hostname;
-  const couponKey = keyFor(store,attempt.code);
+  const submitted = attempt.digest ? message.code : attempt.code;
+  if (!isCouponCode(submitted)) return;
+  const couponKey = keyFor(store,submitted);
+  if (attempt.digest && !await matchesCoupon(attempt,couponKey)) return;
   const pendingKey = retryKey(couponKey);
   if (['previous-verification','retired','declined'].includes(message.type) &&
       (attempt.superseded || attempt.prompted || Date.now() < attempt.time)) return;
@@ -209,7 +229,7 @@ async function handle(message, sender) {
     attempt.savedAt = Date.now();
     await session.set({[key]:attempt});
     await persist(couponKey,{
-      store,code:attempt.code,saved:attempt.savedAt,confirmationId:attempt.id,
+      store,code:submitted,saved:attempt.savedAt,confirmationId:attempt.id,
       lastAttempt:attempt.time,firstVerified:previous?.firstVerified ?? attempt.savedAt,
       confirmations:(previous?.confirmations || 0)+1,money:message.money || null
     });
