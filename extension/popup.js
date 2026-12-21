@@ -72,9 +72,9 @@ async function copyCode(button, code, hint) {
 
 // The amount belongs to the last confirmed use. Never infer a discount from
 // the code, multiply by the use count, or reuse a pending update's amount.
-function lastSaving(item) {
-  const { amount, currency } = item.money ?? {};
-  if (!verified(item) || !Number.isFinite(amount) || amount <= 0 || !currencies.has(currency)) return '';
+function formatSaving(money) {
+  const { amount, currency } = money ?? {};
+  if (!Number.isFinite(amount) || amount <= 0 || !currencies.has(currency)) return '';
   if (!formats.has(currency)) {
     formats.set(currency, new Intl.NumberFormat(undefined, {
       style: 'currency', currency, currencyDisplay: 'code', maximumFractionDigits: 6
@@ -83,6 +83,30 @@ function lastSaving(item) {
   const format = formats.get(currency);
   const text = format.format(amount);
   return text === format.format(0) ? '' : text;
+}
+
+function showReuse(row, item, amount) {
+  const receipt = row.querySelector('.reuse');
+  const latest = receipt.querySelector('.current-saving');
+  const prior = receipt.querySelector('.previous-saving');
+  const previous = formatSaving(item.previousMoney);
+  if (amount) {
+    latest.textContent = amount + ' off';
+    latest.hidden = false;
+  }
+  if (previous) {
+    prior.textContent = 'Previous saving · ' + previous;
+    prior.hidden = false;
+  }
+  const meta = row.querySelector('.meta');
+  const date = meta.querySelector('.date');
+  const today = new Date().toDateString() === new Date(item.saved).toDateString();
+  date.textContent = today ? 'Today' : dateFormat.format(item.saved);
+  const count = item.confirmations;
+  const suffix = ['th','st','nd','rd'][count % 100 >= 11 && count % 100 <= 13 ? 0 : count % 10] || 'th';
+  meta.querySelector('.history').textContent = count + suffix + ' successful use';
+  receipt.insertBefore(meta, prior);
+  receipt.hidden = false;
 }
 
 function makeRow(item) {
@@ -95,15 +119,18 @@ function makeRow(item) {
   date.dateTime = new Date(item.saved).toISOString();
   date.textContent = (verified(item) ? 'Last worked ' : 'Previously saved ') + dateFormat.format(item.saved);
   date.title = new Date(item.saved).toLocaleString();
-  const amount = lastSaving(item);
-  if (amount) {
+  const amount = verified(item) ? formatSaving(item.money) : '';
+  const repeated = verified(item) && item.confirmations > 1;
+  if (repeated && !item.failureId && !item.pending && Object.hasOwn(item,'previousMoney')) {
+    showReuse(row, item, amount);
+  } else if (amount) {
     const savings = document.createElement('strong');
     savings.className = 'savings';
     savings.textContent = 'Saved ' + amount;
     savings.title = 'Savings on the last verified use';
     row.querySelector('.headline').append(savings);
   }
-  if (verified(item) && item.confirmations > 1) {
+  if (repeated && row.querySelector('.reuse').hidden) {
     row.querySelector('.history').textContent = 'Worked ' + item.confirmations + ' times';
   }
   const forget = row.querySelector('.forget');

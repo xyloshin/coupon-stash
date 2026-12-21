@@ -5,7 +5,7 @@ if not __debug__: raise RuntimeError('Run without Python optimization')
 load=lambda name: json.loads(Path(name+'.json').read_text())
 def check_pre_ship(browser):
  report=load('pre-ship-'+browser)
- assert report['version']=='0.5.9' and report['browser']==browser
+ assert report['version']=='0.5.10' and report['browser']==browser
  assert len(report['popup'])==len(set(report['popup']))==6
  cases={row['test']:row for row in report['carts']}
  assert len(report['carts'])==6 and set(cases)=={'order','line','previous','late','missing','string-zero'}
@@ -16,7 +16,7 @@ def check_pre_ship(browser):
 
 def check_privacy(browser):
  report=load('privacy-'+browser)
- assert report['browser']==browser and report['version']=='0.5.9' and report['incognito']=='not_allowed'
+ assert report['browser']==browser and report['version']=='0.5.10' and report['incognito']=='not_allowed'
  rows=report['rows']
  blocked={'http','password','otp','payment','gift'}
  allowed={'coupon','mixed-coupon'}
@@ -32,7 +32,7 @@ def check_privacy(browser):
 
 def check_appearance(browser):
  folder=Path('appearance-'+browser)
- states={'brand','saved','empty','copied','selected','miss','match','none','earlier','all','remove','storage','storage-bottom','long','host','pending-removal'}
+ states={'reuse','brand','saved','empty','copied','selected','miss','match','none','earlier','all','remove','storage','storage-bottom','long','host','pending-removal'}
  backgrounds=set()
  for theme in ['light','dark']:
   screens=load(str(folder/theme))
@@ -106,9 +106,9 @@ def check():
     assert x['mode']==mode and x['endpoint']==route and x['fixtureTotal']=='90.00' and x['reads']>=2,x
     assert x['pass'] and not x['review'] and x['written']==x['actual']==expected and x['records']==int(expected),x
  for browser in ('brave','chrome'):
-  assert load('two-tabs-'+browser)==dict(version='0.5.9',channel=browser,kept=True,events=[])
+  assert load('two-tabs-'+browser)==dict(version='0.5.10',channel=browser,kept=True,events=[])
   continuity=load('continuity-'+browser)
-  assert continuity['version']=='0.5.9' and not continuity['leak']
+  assert continuity['version']=='0.5.10' and not continuity['leak']
   audit=continuity['audit']
   assert not audit['leak'] and audit['local']>0 and audit['session']>=27
   attempts=continuity['rows']
@@ -150,7 +150,7 @@ def check():
    assert row['pass'] and row['posts']==2 and row['writes']==int(positive) and row['reads']>=(3 if positive else 1),row
   check_pre_ship(browser)
   check_privacy(browser)
-  stress=load('stress-'+browser+'-0.5.9')
+  stress=load('stress-'+browser+'-0.5.10')
   assert len(stress)==14 and all(row['pass'] for row in stress),stress
   assert {r['name'] for r in stress if r['writes']==1}=={'valid','no-total','smaller-than-total','stacked','mirror'}
   assert {r['name'] for r in stress if r['writes']==0 and r['preserved']}=={'exceeds-prior-unchanged','zero','text-zero','decimal-text-zero','negative-total','exceeds-entire-discount','no-allocation','eligible-false','stacked-overspend'}
@@ -203,7 +203,7 @@ def check():
   assert all(r['whileAway']==r['afterReturn']==int(r['valid']) and r['amount']==(10 if r['valid'] else None) for r in tls)
  for prefix,tag in [('', 'brave'),('','chrome')]+([('cft/','chrome')] if Path('cft').is_dir() else []):
   e=load(prefix+'expiry-candidate-'+tag)
-  assert len(e)==32 and all(x['ok'] and x['version']=='0.5.9' for x in e)
+  assert len(e)==32 and all(x['ok'] and x['version']=='0.5.10' for x in e)
   assert {x['name'] for x in e if x['wasRemoved']}=={'legacy-expired','named-alert','expired'}
   assert sum(x['remaining'] for x in e)==28
   r=load(prefix+'rea-'+tag)
@@ -224,7 +224,7 @@ def package():
   assert all(f.is_file() and not f.is_symlink() for f in Path(folder).iterdir())
   assert files=={f.name:f.read_bytes() for f in Path(folder).iterdir()}
  m=json.loads(files['manifest.json'])
- assert m['manifest_version']==3 and m['version']=='0.5.9' and m['permissions']==['storage']
+ assert m['manifest_version']==3 and m['version']=='0.5.10' and m['permissions']==['storage']
  assert m['name']==m['action']['default_title']=='Coupon Stash'
  assert m['icons']==m['action']['default_icon']
  assert set(files)=={'manifest.json',*m['icons'].values(),*m['content_scripts'][0]['js'],m['background']['service_worker'],m['action']['default_popup'],'popup.css','popup.js'}
@@ -235,10 +235,10 @@ def package():
    assert not re.search(rb'-----BEGIN [^\n]+PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{28}|sk-[A-Za-z0-9_-]{25,}|AKIA[A-Z0-9]{16}|/Users/|/private/tmp/|[\w.-]+@[\w.]+\.[a-z]{2,}|\beval\(|new Function\(|<script[^>]+src=["\x27]https?://',v)
  prev=Path('previous')
  previous=json.loads((prev/'manifest.json').read_text())
- assert previous['version']=='0.5.8'
+ assert previous['version']=='0.5.9'
  assert m['incognito']=='not_allowed'
  assert m['content_scripts']==[dict(previous['content_scripts'][0],matches=['https://*/*'])]
- assert m.keys()-previous.keys()=={'incognito'}
+ assert m==dict(previous,version='0.5.10')
  assert all(m[k]==previous[k] for k in ('permissions','background'))
  digest=sha(archive.read_bytes())
  if Path('integrity.json').exists():

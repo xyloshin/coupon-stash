@@ -166,6 +166,7 @@ function store() {
    assert.equal(pending.confirmations,n+1);
    assert.equal(pending.firstVerified,stored.firstVerified);
    assert.equal(pending.money.amount,n);
+   assert.deepEqual(pending.previousMoney,n===1?null:{amount:n-1,currency:'USD'});
    await ui('retry');
    assert.deepEqual((await session.get(retry))[retry],pending);
    assert.deepEqual(await val(),stored);

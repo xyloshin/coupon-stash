@@ -62,7 +62,7 @@ async function run() {
           return {
             height:Math.ceil(document.body.getBoundingClientRect().height),width:document.body.scrollWidth,
             complete:rows.filter(r=>r.top>=box.top-.1&&r.bottom<=box.bottom+.1).length,
-            overflow:[...document.querySelectorAll('li,.details,.headline,.savings,.meta,.code,nav,header,main,footer,#problem,.removal,button')].filter(el=>el.scrollWidth>el.clientWidth+1).length,
+            overflow:[...document.querySelectorAll('li,.details,.headline,.savings,.reuse,.current-saving,.previous-saving,.meta,.code,nav,header,main,footer,#problem,.removal,button')].filter(el=>el.scrollWidth>el.clientWidth+1).length,
             background:getComputedStyle(document.documentElement).backgroundColor
           };
         });
@@ -106,6 +106,29 @@ async function run() {
       await click('#list .copy');
       await snap('copied');
       assert.equal(await p.evaluate(()=>window.copied),'MOSS15');
+      const couponKey='coupon:moss.example:MOSS15';
+      const readCoupon=()=>w.evaluate(async key=>(await chrome.storage.local.get(key))[key],couponKey);
+      assert.deepEqual(await readCoupon(),seed[couponKey]);
+      const reuse={...seed[couponKey],confirmationId:'fourth',saved:Date.now(),confirmations:4,
+        money:{amount:12,currency:'SGD'},previousMoney:seed[couponKey].money};
+      const update=record=>w.evaluate((key,row)=>chrome.storage.local.set({[key]:row}),couponKey,record);
+      await update(reuse);
+      await p.waitForSelector('.reuse:not([hidden])');
+      const receipt=()=>p.$eval('.reuse',e=>e.innerText.replace(/\s+/g,' '));
+      assert.equal(await receipt(),'Applied at checkout SGD 12.00 off Today 4th successful use Previous saving · SGD 18.00');
+      await snap('reuse');
+      await click('#list .copy');
+      assert.deepEqual(await readCoupon(),reuse);
+      assert.equal(await p.$eval('.history',e=>e.textContent),'4th successful use');
+      await update({...reuse,money:null,previousMoney:{amount:1234,currency:'JPY'},confirmations:11});
+      await p.waitForFunction(()=>document.querySelector('.history').textContent==='11th successful use');
+      assert.match(await receipt(),/Previous saving · JPY 1,234/);
+      assert(!/ off/.test(await receipt()));
+      await update({...reuse,previousMoney:null,confirmations:22});
+      await p.waitForFunction(()=>document.querySelector('.history').textContent==='22nd successful use');
+      assert(!/Previous saving/.test(await receipt()));
+      await update(seed[couponKey]);
+      await p.waitForFunction(()=>document.querySelector('.history').textContent==='Worked 3 times');
       await p.evaluate(()=>window.deny=true);
       await click('#list li:nth-child(2) .copy');
       assert.equal(await p.evaluate(()=>getSelection().toString()),'WELCOME10');

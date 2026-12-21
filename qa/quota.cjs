@@ -30,7 +30,7 @@ async function open(){
 }
 (async()=>{
 try {
- await launch('packaged','0.5.9');const tab=await earn('WIN10');
+ await launch('packaged','0.5.10');const tab=await earn('WIN10');
  const before=await read();assert.equal(before[key].money.amount,10);
  const p=await open();await p.setOfflineMode(true);await p.reload();await p.waitForSelector('#list li',{timeout:4500});assert.equal(await p.$eval('.code',x=>x.textContent),'WIN10');ok('Existing coupon readable with page offline');await p.close();
  results.quota=await w.evaluate(async()=>{

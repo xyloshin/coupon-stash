@@ -4,6 +4,8 @@
 
 Apply a discount as usual. On a supported cart, Coupon Stash looks for a new positive discount allocated to the exact submitted code. It stores the code, date, repeat count and amount when available. The popup never asks you to confirm a price drop.
 
+From version 0.5.10, each repeat confirmation moves the last verified saving to the previous line. The popup omits either amount if the store did not provide enough information for that use. It never fills the gap with an earlier discount. Copying, failed attempts and retrying a storage write do not advance the history. A confirmation means the store applied the code. It does not establish that a purchase took place.
+
 A storefront can display just the new total and still provide the evidence in its cart API. Coupon Stash recognizes supported Shopify, WooCommerce and BigCommerce cart requests. It also checks itemized cart summaries. It never applies a code or removes a discount from a cart to test whether the total changes.
 
 On WooCommerce, the extension also recognizes a successful cart request ending in `?_locale=user`. It drops the locale selector before reading the cart. The request only identifies the cart. Saving still requires a new discount for the submitted code. WooCommerce savings include the tax reduction attributed to that coupon.

@@ -8,11 +8,11 @@ const ext = process.argv[2];
   try {
     const page = await browser.newPage();
     await page.setRequestInterception(true);
-    let initial='', mixed=false, api=true, active=false, missingAPI=false;
+    let discount='1800', initial='', mixed=false, api=true, active=false, missingAPI=false;
     const row = 'coupon:health.example:QA10';
     page.on('request', r => {
       if (r.url().includes('wc/store')) {
-        const coupons = active ? [{code:'qa10',totals:{total_discount:'725',total_discount_tax:'0',currency_code:'USD',currency_minor_unit:2}}] : [];
+        const coupons = active ? [{code:'qa10',totals:{total_discount:discount,total_discount_tax:'0',currency_code:'USD',currency_minor_unit:2}}] : [];
         return r.respond({status:missingAPI?503:200,contentType:'application/json',body:JSON.stringify({coupons})});
       }
       const markers = api ? '<meta name="generator" content="WooCommerce"><link rel="https://api.w.org/" href="/wp-json/">' : '';
@@ -50,14 +50,15 @@ const ext = process.argv[2];
     await check('An existing allocation cannot count as a new success',async()=>{api=true;active=true;await act();await wait(1600);assert.equal((await read()).confirmations,1);});
     await check('A storefront expiry contradicted by its cart cannot remove the code',async()=>{await act();await message('Coupon QA10 has expired.');await wait(2100);assert.equal((await read()).confirmations,1);});
     await check('An unavailable cart cannot substantiate a removal',async()=>{active=false;missingAPI=true;await act();await message('Coupon QA10 does not exist!');await wait(2100);assert.equal((await read()).confirmations,1);missingAPI=false;});
-    await check('An allocated monetary saving is recorded for the exact coupon',async()=>{await act();active=true;await message('Discount applied');await wait(2200);const v=await read();assert.deepEqual(v.money,{amount:7.25,currency:'USD'});assert.equal(v.confirmations,2);});
+    await check('An allocated monetary saving is recorded for the exact coupon',async()=>{discount='725';await act();active=true;await message('Discount applied');await wait(2200);const v=await read();assert.deepEqual(v.money,{amount:7.25,currency:'USD'});assert.equal(v.confirmations,2);});
     await check('The popup shows the date, saving and count and separates unverified history',async()=>{
       await worker.evaluate(async()=>chrome.storage.local.set({'coupon:health.example:OLD':{store:'health.example',code:'OLD',saved:Date.now()}}));
       const opening=browser.waitForTarget(t=>t.url().endsWith('/popup.html'));await worker.evaluate(()=>chrome.action.openPopup());
       const popup=await (await opening).asPage();await popup.waitForSelector('#list .date');
       assert.equal(await popup.$eval('#list .date',e=>e.dateTime),new Date((await read()).saved).toISOString());
-      assert.match(await popup.$eval('#list .savings',e=>e.innerText),/USD\s*7\.25/);
-      assert.equal(await popup.$eval('#list .history',e=>e.innerText),'Worked 2 times');
+      assert.match(await popup.$eval('#list .current-saving',e=>e.innerText),/USD\s*7\.25/);
+      assert.equal(await popup.$eval('#list .history',e=>e.innerText),'2nd successful use');
+      assert.match(await popup.$eval('#list .previous-saving',e=>e.innerText),/Previous saving · USD\s*18\.00/);
       assert.equal(await popup.$eval('#earlier',e=>e.open),false);await popup.click('#earlier summary');
       assert.match(await popup.$eval('#older-list',e=>e.innerText),/OLD[\s\S]+Previously saved/);
       await popup.screenshot({path:'history.png'});await popup.close();await page.bringToFront();

@@ -9,6 +9,12 @@ const failedKey = key => 'failed:' + key;
 const read = async (area,key) => (await area.get(key))[key];
 const lastUse = item => item?.lastAttempt ?? item?.saved ?? 0;
 const keyFor = (store,code) => 'coupon:' + store + ':' + code.toUpperCase();
+const currencies = new Set(Intl.supportedValuesOf('currency'));
+function saving(money) {
+  const {amount, currency} = money ?? {};
+  return Number.isFinite(amount) && amount > 0 && currencies.has(currency)
+    ? {amount, currency} : null;
+}
 
 async function badge(text) {
   if (!chrome.action) return;
@@ -228,10 +234,15 @@ async function handle(message, sender) {
     if (lastUse(previous) > attempt.time || previous?.confirmationId === attempt.id) return;
     attempt.savedAt = Date.now();
     await session.set({[key]:attempt});
+    const count = Number.isSafeInteger(previous?.confirmations) && previous.confirmations > 0
+      ? previous.confirmations : 0;
     await persist(couponKey,{
       store,code:submitted,saved:attempt.savedAt,confirmationId:attempt.id,
       lastAttempt:attempt.time,firstVerified:previous?.firstVerified ?? attempt.savedAt,
-      confirmations:(previous?.confirmations || 0)+1,money:message.money || null
+      confirmations:count+1, money:saving(message.money),
+      // Only the immediately preceding verified use. A missing amount must
+      // never cause an older saving to move forward or a retry to count twice.
+      ...(count ? {previousMoney:saving(previous.money)} : {})
     });
   }
 }

@@ -74,6 +74,35 @@ li + li, #list:not(:empty) ~ details { border-top: 1px solid var(--stroke); }
 .meta { margin-top: 7px; gap: 1px 5px; }
 .history:empty { display: none; }
 .history::before { content: "·"; margin-right: 5px; }
+.reuse {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  background: var(--tag-bg);
+  color: var(--tag-ink);
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.reuse svg { background: var(--accent); stroke: var(--paper); border-radius: 50%; stroke-width: 2.7; }
+.current-saving { max-width: 140px; text-align: right; }
+.reuse .meta { grid-column: 2/-1; margin-top: 2px; }
+.reuse :is(.date,.history,.previous-saving) { color: color-mix(in srgb, var(--ink) 78%, var(--tag-bg)); }
+.previous-saving {
+  grid-column: 1/-1;
+  border-top: 1px solid color-mix(in srgb, var(--tag-ink) 17%, transparent);
+  margin-top: 8px;
+  padding-top: 7px;
+  font-size: 13px;
+}
+@media (forced-colors: active) {
+  .reuse { border: 1px solid CanvasText; }
+  .reuse svg { stroke: CanvasText; }
+}
 .copy { min-width: 80px; min-height: 34px; justify-content: center; gap: 6px; border: 1px solid var(--button-line); padding: 0 9px; box-shadow: 0 1px 2px #00000007; }
 .copy::before { content: ""; display: block; width: 14px; height: 14px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='black' stroke-width='1.4'%3E%3Crect x='5.4' y='5.4' width='9' height='9' rx='2'/%3E%3Cpath d='M10.6 3.8V3.5q0-2-2-2h-5q-2 0-2 2v5q0 2 2 2h.3'/%3E%3C/svg%3E") center/contain no-repeat; }
 .copy[data-result] { color: var(--accent); background: var(--accent-bg); border-color: transparent; }

@@ -4,13 +4,13 @@ Save the discount codes that worked at checkout. The next time you visit a store
 
 **[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/coupon-stash/bfalkhbmikjgklpncfbmeanegfmkjdfk)** · [Privacy and site access](PRIVACY.md) · [Release notes](RELEASE_NOTES.md) · [MIT license](LICENSE)
 
-![Coupon Stash showing example codes, their last successful use and a copy button](docs/coupon-stash.png)
+![Coupon Stash showing a confirmed SGD 12 discount and a previous SGD 18 saving](docs/coupon-stash.png)
 
 ## How it works
 
 1. **Apply a code** at checkout as you normally would. You choose the code and submit it.
 2. **Check the popup.** When the store credits that exact code, Coupon Stash saves it along with the store and date. A green tag shows the last verified saving when the amount is available. No purchase is required.
-3. **Use it again.** Open the extension at the same store, or search **All codes** by store or code. Select **Copy**, paste it at checkout and apply it.
+3. **Use it again.** Open the extension at the same store, or search **All codes** by store or code. Select **Copy**, paste it at checkout and apply it. Copying leaves the use count unchanged. After the store confirms another discount, **Applied at checkout** shows the date, successful use count and the two most recent savings when available.
 
 Coupon Stash works on compatible Shopify, WooCommerce and BigCommerce checkouts and some other carts with itemized discounts. A price drop or a success message alone can have several causes, so the extension skips those cases. It won't find codes for you or apply them automatically.
 
@@ -32,13 +32,13 @@ Use a separate test profile so you can keep your existing collection intact.
 
 The extension runs directly from that folder. No package installation or build step is required.
 
-## Build and verify v0.5.9
+## Build and verify v0.5.10
 
 Run these commands from the repository root with Python 3.9 or later.
 
 ```sh
 python3 -B qa/build.py
-python3 -B qa/verify_release.py dist/Coupon-Stash-0.5.9.zip
+python3 -B qa/verify_release.py dist/Coupon-Stash-0.5.10.zip
 python3 -B qa/test_verify_release.py
 ```
 

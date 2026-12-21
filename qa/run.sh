@@ -9,7 +9,7 @@ if [[ -n "${3:-}" ]]; then
   upload="$(cd "$(dirname "$3")" && pwd)/$(basename "$3")"
   test -f "$upload"
 fi
-test "$(shasum -a 256 "$base" | awk '{print $1}')" = 9914c8cade5fbb4fdb1de49d6674e4f6868eb3220ab5f058003fa14fb75eacc8
+test "$(shasum -a 256 "$base" | awk '{print $1}')" = 7c405e1e27e5515a57e098441476bfca488bf454e56e6f0acc6c48441e9332fc
 mkdir "$out"
 cp -R "$here/../extension" "$out/"
 cp "$here"/*.cjs "$here"/*.py "$here"/package*.json "$out/"

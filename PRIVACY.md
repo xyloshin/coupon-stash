@@ -1,6 +1,6 @@
 # Coupon Stash privacy and site access
 
-XYLO LABS PTE. LTD. · Version 0.5.9 · 20 December 2026
+XYLO LABS PTE. LTD. · Version 0.5.10 · 22 December 2026
 
 Coupon Stash operates locally. It has no developer server, analytics SDK, sync service or advertising integration. XYLO LABS PTE. LTD. does not receive your codes or cart contents. We do not sell your information, share it with advertisers or use it for profiling. The extension processes this data only to verify, save, display and manage discounts in your browser.
 
@@ -16,7 +16,7 @@ When you retry a previously verified code on a supported BigCommerce cart, a nam
 
 ## What is kept
 
-- Local browser storage holds saved codes, store hostnames, timestamps, confirmation details, repeat counts and savings when available. Older records without a verified allocation stay under Earlier saves. No full checkout page, payment information or full browsing history is kept as a coupon record.
+- Local browser storage holds saved codes, store hostnames, timestamps, confirmation details, repeat counts and the amounts and currencies of the two most recent verified uses when available. Copying a code does not add a use. Removing a saved code also deletes its savings history. Older records without a verified allocation stay under Earlier saves. No full checkout page, payment information or full browsing history is kept as a coupon record.
 - If a supported checkout rejects a previously verified code without confirming expiry, Coupon Stash may save a local warning for that entry. It links the retry time and attempt identifier to the saved version. It does not store the checkout’s error message.
 - For Shopify and WooCommerce, the browser can compare a temporary cart fingerprint made from available currency, product identifiers, quantities and the identifier portion of a Shopify cart token. Coupon Stash does not save the underlying product list or raw cart token.
 - Session storage holds the store origin, cart summary, tab context and temporary data about each attempt. On fields recognized as accepting both discounts and gift cards, the extension processes the submitted value locally and stores a one-way fingerprint with a fresh random value for each attempt. The unverified text is kept out of extension storage. For a coupon-only field, session storage can include the submitted code. Recognition depends on how the store labels the field. Attempts are eligible for two minutes. Session data can remain until cleanup, tab closure or browser restart. If a verified save fails, it can queue in session storage until retried or the session ends.

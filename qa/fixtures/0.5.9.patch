@@ -1,0 +1,139 @@
+diff --git b/extension/background.js a/extension/background.js
+index e2342d2..5398c9c 100644
+--- b/extension/background.js
++++ a/extension/background.js
+@@ -11,8 +11,2 @@ const lastUse = item => item?.lastAttempt ?? item?.saved ?? 0;
+ const keyFor = (store,code) => 'coupon:' + store + ':' + code.toUpperCase();
+-const currencies = new Set(Intl.supportedValuesOf('currency'));
+-function saving(money) {
+-  const {amount, currency} = money ?? {};
+-  return Number.isFinite(amount) && amount > 0 && currencies.has(currency)
+-    ? {amount, currency} : null;
+-}
+
+@@ -236,4 +230,2 @@ async function handle(message, sender) {
+     await session.set({[key]:attempt});
+-    const count = Number.isSafeInteger(previous?.confirmations) && previous.confirmations > 0
+-      ? previous.confirmations : 0;
+     await persist(couponKey,{
+@@ -241,6 +233,3 @@ async function handle(message, sender) {
+       lastAttempt:attempt.time,firstVerified:previous?.firstVerified ?? attempt.savedAt,
+-      confirmations:count+1, money:saving(message.money),
+-      // Only the immediately preceding verified use. A missing amount must
+-      // never cause an older saving to move forward or a retry to count twice.
+-      ...(count ? {previousMoney:saving(previous.money)} : {})
++      confirmations:(previous?.confirmations || 0)+1,money:message.money || null
+     });
+diff --git b/extension/manifest.json a/extension/manifest.json
+index b2b3db3..48ae7a8 100644
+--- b/extension/manifest.json
++++ a/extension/manifest.json
+@@ -4,3 +4,3 @@
+   "description": "Automatically save coupon codes that work at checkout. Search by store, see past savings and copy a code to try again.",
+-  "version": "0.5.10",
++  "version": "0.5.9",
+   "incognito": "not_allowed",
+diff --git b/extension/popup.css a/extension/popup.css
+index 5e26bc0..dd620f7 100644
+--- b/extension/popup.css
++++ a/extension/popup.css
+@@ -76,31 +76,2 @@ li + li, #list:not(:empty) ~ details { border-top: 1px solid var(--stroke); }
+ .history::before { content: "·"; margin-right: 5px; }
+-.reuse {
+-  grid-column: 1/-1;
+-  display: grid;
+-  grid-template-columns: auto minmax(0,1fr) auto;
+-  align-items: center;
+-  column-gap: 8px;
+-  margin-top: 8px;
+-  padding: 10px 12px;
+-  background: var(--tag-bg);
+-  color: var(--tag-ink);
+-  border-radius: 9px;
+-  overflow-wrap: anywhere;
+-  font-variant-numeric: tabular-nums;
+-}
+-.reuse svg { background: var(--accent); stroke: var(--paper); border-radius: 50%; stroke-width: 2.7; }
+-.current-saving { max-width: 140px; text-align: right; }
+-.reuse .meta { grid-column: 2/-1; margin-top: 2px; }
+-.reuse :is(.date,.history,.previous-saving) { color: color-mix(in srgb, var(--ink) 78%, var(--tag-bg)); }
+-.previous-saving {
+-  grid-column: 1/-1;
+-  border-top: 1px solid color-mix(in srgb, var(--tag-ink) 17%, transparent);
+-  margin-top: 8px;
+-  padding-top: 7px;
+-  font-size: 13px;
+-}
+-@media (forced-colors: active) {
+-  .reuse { border: 1px solid CanvasText; }
+-  .reuse svg { stroke: CanvasText; }
+-}
+ .copy { min-width: 80px; min-height: 34px; justify-content: center; gap: 6px; border: 1px solid var(--button-line); padding: 0 9px; box-shadow: 0 1px 2px #00000007; }
+diff --git b/extension/popup.html a/extension/popup.html
+index 55ff2b2..8c8b4d9 100644
+--- b/extension/popup.html
++++ a/extension/popup.html
+@@ -60,8 +60,2 @@
+       <button class="copy">Copy</button>
+-      <div class="reuse" hidden>
+-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12 4 4 8-8"/></svg>
+-        <strong>Applied at checkout</strong>
+-        <strong class="current-saving" hidden></strong>
+-        <div class="previous-saving" hidden></div>
+-      </div>
+       <div class="removal">
+diff --git b/extension/popup.js a/extension/popup.js
+index 219c468..310a284 100644
+--- b/extension/popup.js
++++ a/extension/popup.js
+@@ -74,5 +74,5 @@ async function copyCode(button, code, hint) {
+ // the code, multiply by the use count, or reuse a pending update's amount.
+-function formatSaving(money) {
+-  const { amount, currency } = money ?? {};
+-  if (!Number.isFinite(amount) || amount <= 0 || !currencies.has(currency)) return '';
++function lastSaving(item) {
++  const { amount, currency } = item.money ?? {};
++  if (!verified(item) || !Number.isFinite(amount) || amount <= 0 || !currencies.has(currency)) return '';
+   if (!formats.has(currency)) {
+@@ -87,26 +87,2 @@ function formatSaving(money) {
+
+-function showReuse(row, item, amount) {
+-  const receipt = row.querySelector('.reuse');
+-  const latest = receipt.querySelector('.current-saving');
+-  const prior = receipt.querySelector('.previous-saving');
+-  const previous = formatSaving(item.previousMoney);
+-  if (amount) {
+-    latest.textContent = amount + ' off';
+-    latest.hidden = false;
+-  }
+-  if (previous) {
+-    prior.textContent = 'Previous saving · ' + previous;
+-    prior.hidden = false;
+-  }
+-  const meta = row.querySelector('.meta');
+-  const date = meta.querySelector('.date');
+-  const today = new Date().toDateString() === new Date(item.saved).toDateString();
+-  date.textContent = today ? 'Today' : dateFormat.format(item.saved);
+-  const count = item.confirmations;
+-  const suffix = ['th','st','nd','rd'][count % 100 >= 11 && count % 100 <= 13 ? 0 : count % 10] || 'th';
+-  meta.querySelector('.history').textContent = count + suffix + ' successful use';
+-  receipt.insertBefore(meta, prior);
+-  receipt.hidden = false;
+-}
+-
+ function makeRow(item) {
+@@ -121,7 +97,4 @@ function makeRow(item) {
+   date.title = new Date(item.saved).toLocaleString();
+-  const amount = verified(item) ? formatSaving(item.money) : '';
+-  const repeated = verified(item) && item.confirmations > 1;
+-  if (repeated && !item.failureId && !item.pending && Object.hasOwn(item,'previousMoney')) {
+-    showReuse(row, item, amount);
+-  } else if (amount) {
++  const amount = lastSaving(item);
++  if (amount) {
+     const savings = document.createElement('strong');
+@@ -132,3 +105,3 @@ function makeRow(item) {
+   }
+-  if (repeated && row.querySelector('.reuse').hidden) {
++  if (verified(item) && item.confirmations > 1) {
+     row.querySelector('.history').textContent = 'Worked ' + item.confirmations + ' times';

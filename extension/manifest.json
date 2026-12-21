@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Coupon Stash",
   "description": "Automatically save coupon codes that work at checkout. Search by store, see past savings and copy a code to try again.",
-  "version": "0.5.9",
+  "version": "0.5.10",
   "incognito": "not_allowed",
   "permissions": [
     "storage"
