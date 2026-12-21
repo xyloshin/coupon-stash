@@ -7,11 +7,35 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let b,w,prevId;
 async function launch(folder,version){
  fs.cpSync(folder,ext,{recursive:true});
- b=await pup.launch({headless:true,pipe:true,userDataDir:profile,executablePath:brave?'/Applications/Brave Browser.app/Contents/MacOS/Brave Browser':'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',enableExtensions:brave?true:[ext],args:brave?['--load-extension='+ext,'--disable-extensions-except='+ext,'--no-first-run','--disable-component-update']:[]});
+ b=await pup.launch({headless:true,pipe:true,userDataDir:profile,executablePath:brave?'/Applications/Brave Browser.app/Contents/MacOS/Brave Browser':'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',enableExtensions:[ext],args:brave?['--no-first-run','--disable-component-update']:[]});
  const t=await b.waitForTarget(t=>t.type()==='service_worker'&&t.url().endsWith('/background.js'),{timeout:12000});
  w=await t.worker();assert.equal(await w.evaluate(()=>chrome.runtime.getManifest().version),version);
- if(prevId)assert.equal(prevId,t.url());prevId=t.url();
+ if(prevId)assert.equal(t.url(),prevId);
+ assert.equal(await w.evaluate(()=>typeof saving),version==='0.5.10'?'function':'undefined');
+ prevId=t.url();
  ok('Loaded '+version+' from the same path');
+}
+async function reload(folder,version){
+ for(const p of await b.pages())if(p.url()!=='about:blank')await p.close();
+ await w.client.detach();
+ const old=new Set(b.targets());
+ fs.cpSync(folder,ext,{recursive:true});
+ const manager=await b.newPage();
+ await manager.goto('chrome://extensions/');
+ // A restart alone can leave the prior worker running after unpacked
+ // files change. Use Reload in the disposable profile and verify the worker.
+ const dev=await manager.waitForSelector('extensions-manager >>> extensions-toolbar >>> #devMode',{visible:true});
+ if(!await dev.evaluate(toggle=>toggle.checked))await dev.click();
+ await manager.waitForFunction(toggle=>toggle.checked,{timeout:5000},dev);
+ const id=new URL(prevId).hostname;
+ const button=await manager.waitForSelector('extensions-manager >>> extensions-item-list >>> #'+id+' >>> #dev-reload-button',{visible:true,timeout:5000});
+ await button.click();
+ const next=await b.waitForTarget(t=>!old.has(t)&&t.type()==='service_worker'&&t.url()===prevId,{timeout:12000});
+ await manager.close();
+ w=await next.worker();
+ assert.equal(await w.evaluate(()=>chrome.runtime.getManifest().version),version);
+ assert.equal(await w.evaluate(()=>typeof saving),version==='0.5.10'?'function':'undefined');
+ ok('Reloaded '+version+' from the same path');
 }
 const read=()=>w.evaluate(()=>chrome.storage.local.get(null));
 const key='coupon:qa.example:WIN10';
@@ -32,7 +56,7 @@ async function open(){
  try{
  await launch('previous','0.5.9');assert.deepEqual(await read(),{});await earn('WIN10');
  const before=await read();assert.equal(before[key].money.amount,10);assert.equal(before[key].confirmations,1);ok('Fresh install earned a $10 allocation');
- await require('./close.cjs')(b);await launch('packaged','0.5.10');assert.deepEqual(await read(),before);ok('Exact saved record including confirmation ID survived unpacked upgrade');
+ await reload('packaged','0.5.10');assert.deepEqual(await read(),before);ok('Exact saved record including confirmation ID survived unpacked upgrade');
  assert.equal(await w.evaluate(async()=>Object.keys(await chrome.storage.session.get(null)).length),0);ok('Session cleared');
  await earn('WIN10');const again=await read();assert.equal(again[key].confirmations,2);assert.equal(again[key].firstVerified,before[key].firstVerified);assert(again[key].saved>before[key].saved);ok('Reapply advanced date and count without duplicating');
  const p=await open();assert.equal(await p.$eval('.date',x=>x.textContent),'Today');
@@ -54,10 +78,10 @@ async function open(){
  await p.click('#toggle-search');await p.type('#search','FIX999');assert.equal(await p.$eval('#list .code',e=>e.textContent),'FIX999');ok('Search in large collection');
  await require('./close.cjs')(b);await launch('packaged','0.5.10');assert.deepEqual((await read())[key],again[key]);ok('Second restart preserved updated entry');
  const all=await read();
- await require('./close.cjs')(b);await launch('previous','0.5.9');assert.deepEqual(await read(),all);
+ await reload('previous','0.5.9');assert.deepEqual(await read(),all);
  const oldPopup=await open();assert.match(await oldPopup.$eval('.history',x=>x.textContent),/Worked 2 times/);
  ok('Rollback reopened the collection and retained updated data');
- await require('./close.cjs')(b);await launch('packaged','0.5.10');assert.deepEqual(await read(),all);
+ await reload('packaged','0.5.10');assert.deepEqual(await read(),all);
  ok('Re-upgrade kept the full collection');
  } finally {if(b?.connected)await require('./close.cjs')(b)}
 })().catch(e=>{results.error=e.message;save();console.error(e);process.exitCode=1});
